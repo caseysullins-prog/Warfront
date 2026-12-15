@@ -4,6 +4,7 @@ import { initMap } from './map/mapview.js';
 import { initFx } from './map/fx.js';
 import { initUI, renderUI } from './ui/ui.js';
 import { initBattle } from './battle/battle.js';
+import './battle/tac/index.js';
 import { initAudio } from './audio/audio.js';
 import './ui/shell.js';
 import './ui/command.js';
