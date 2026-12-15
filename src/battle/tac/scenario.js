@@ -100,7 +100,7 @@ const TEMPLATES = {
     const cx = ri(20, 27), cy = ri(37, 43);
     road(wig([ri(16, 30), 0], [cx, cy], 4, 6)); road(wig([cx, cy], [ri(18, 30), gh - 1], 4, 6));
     road(wig([0, ri(32, 46)], [cx, cy], 3, 4)); if (R() < 0.7) road(wig([cx, cy], [gw - 1, ri(32, 48)], 3, 4));
-    village(cx, cy, 8, T.bio === 'urban' ? 20 : 14, T.bio === 'urban' ? 0.25 : 0.1);
+    village(cx, cy, T.bio === 'urban' ? 11 : 9, T.bio === 'urban' ? 24 : 15, T.bio === 'urban' ? 0.25 : 0.1);
     const fx = ri(5, 11), fy = ri(30, 38); blob(fx - 3, fy - 4, 5, TR.TREES, 0.9); village(fx, fy, 3, 3);
     const hx = ri(36, 42), hy = ri(44, 50); hill(hx, hy, 6, 0.75); blob(hx + 2, hy - 5, 3, TR.TREES, 0.8);
     hill(ri(5, 40), ri(14, 22), 7, 0.35);
@@ -147,7 +147,8 @@ const TEMPLATES = {
       if (q === sp.factory) { const w = Math.min(5, i1 - i0 - 2), h = Math.min(4, j1 - j0 - 2); addBld(i0 + 1, j0 + 1, w, h); line(i0, j1 - 1, i1 - 1, j1 - 1, TR.WALL, 1, 0.2); blob(i1 - 2, j1 - 3, 1.5, TR.RUBBLE, 0.6, 0); continue; }
       // perimeter houses with alleys, courtyard inside
       for (let i = i0; i < i1 - 1;) { const w = Math.min(ri(2, 4), i1 - i); if (w >= 2) { addBld(i, j0, w, 2, R() < ruin); if (j1 - j0 >= 6) addBld(i, j1 - 2, w, 2, R() < ruin); } i += w + (R() < 0.45 ? 1 : 0); }
-      if (j1 - j0 >= 8) for (let j = j0 + 3; j < j1 - 3; j++) if (R() < 0.3) put(R() < 0.5 ? i0 : i1 - 1, j, TR.RUBBLE);
+      for (let j = j0 + 3; j < j1 - 4;) { const h = ri(2, 3); for (const i of [i0, i1 - 2]) if (R() < 0.7 && free(i, j, 2, h, 0)) addBld(i, j, 2, h, R() < ruin); j += h + 1; }
+      const yi = ri(i0 + 3, i1 - 4), yj = ri(j0 + 3, j1 - 4); if (R() < 0.5) put(yi, yj, TR.TREES); else if (R() < 0.5) line(yi - 1, yj, yi + 1, yj, TR.WALL);
     }
     for (let k = 0; k < (T.bio === 'urban' ? 30 : 15); k++) put(ri(0, gw - 1), ri(14, 64), R() < 0.6 ? TR.RUBBLE : TR.CRATER);
     const cen = q => [Math.round((q[0] + q[2]) / 2), Math.round((q[1] + q[3]) / 2)];
@@ -286,7 +287,7 @@ function decorate() {
   const bio = T.bio, many = bio === 'urban' ? 2 : 1;
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
     const t = c[j * gw + i], x = i * CS, y = j * CS;
-    if (t === TR.TREES) { const n = R() < 0.3 ? 2 : 1; for (let k = 0; k < n; k++) prop('tree', x + 4 + R() * 12, y + 4 + R() * 12, R() * 6.28, 0.8 + R() * 0.6); }
+    if (t === TR.TREES) { const deep = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => get(i + a, j + b) === TR.TREES), n = deep ? (R() < 0.3 ? 1 : 0) : R() < 0.3 ? 2 : 1; for (let k = 0; k < n; k++) prop('tree', x + 4 + R() * 12, y + 4 + R() * 12, R() * 6.28, 0.8 + R() * 0.6); }
     else if (t === TR.OPEN && R() < (bio === 'desert' ? 0.03 : 0.012)) prop('rock', x + R() * CS, y + R() * CS, R() * 6.28, 0.6 + R() * 0.8);
     else if (t === TR.ROAD && R() < 0.012 * many && !T.bridges.some(b => b.x === x && b.y === y)) prop('car', x + 10, y + 10, R() < 0.5 ? 0 : Math.PI / 2 + (R() - 0.5) * 0.6, 1);
     else if (t === TR.RUBBLE && R() < 0.25) prop('crate', x + R() * CS, y + R() * CS, R() * 6.28, 0.6 + R() * 0.5);

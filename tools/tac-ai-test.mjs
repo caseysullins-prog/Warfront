@@ -48,7 +48,7 @@ const CASES = [
   { reg: 'sah', mode: 'def', A: 12, D: 24 },
   { reg: 'sib', mode: 'atk', A: 30, D: 22, comp: { inf: 20, tank: 4, arty: 1, heli: 1, drone: 0 } },
   { reg: 'bra', mode: 'def', A: 16, D: 16 },
-  { reg: 'use', mode: 'atk', A: 40, D: 60, comp: { inf: 26, tank: 6, arty: 2, heli: 1, drone: 1 } },
+  { reg: 'use', mode: 'atk', tpl: 'town', A: 40, D: 60, comp: { inf: 26, tank: 6, arty: 2, heli: 1, drone: 1 } },
   { reg: 'tur', mode: 'atk', A: 10, D: 8, tpl: 'river' },
   { reg: 'kaz', mode: 'atk', A: 14, D: 14, tpl: 'forest' },
 ];
@@ -75,7 +75,8 @@ for (const [n, cs] of CASES.entries()) {
   maps.push([`#${n} ${T.bio}/${T.tpl}`, ascii(T)]);
   if (n === 0 || hasSim) { // AI run (real sim if present, else movement stub)
     T.autoA = 1; let t = 0; const ordersBefore = SIM.orders ?? 0;
-    while (t < 300 && !T.end) { aiStep(T, 0.05, 'E'); aiStep(T, 0.05, 'A'); SIM.step(T, 0.05); t += 0.05; }
+    const tl = []; while (t < 300 && !T.end) { aiStep(T, 0.05, 'E'); aiStep(T, 0.05, 'A'); SIM.step(T, 0.05); t += 0.05; if (Math.abs(t % 30) < 0.05) tl.push(`${t | 0}s:` + T.obj.map(o => o.own || '-').join('') + ' ' + ['A', 'E'].map(sd => T.sq.filter(q => q.side === sd && q.state !== 'dead' && q.state !== 'routed').length).join('v')); }
+    console.log('  timeline', tl.join(' | '), T.end ? `END at ${T.time | 0}s` : '');
     const own = T.obj.map(o => o.id + ':' + o.own).join(' '), res = SIM.result ? SIM.result(T) : null;
     console.log(`  AI ${hasSim ? 'sim' : 'stub'} 300s: obj ${own} won=${T.won} result=${JSON.stringify(res)} kills=${JSON.stringify(T.kills)} orders=${(SIM.orders ?? 0) - ordersBefore} msgs=${T.msgs.slice(0, 6).map(m => m.t).join('; ')}`);
     console.log('  roles', JSON.stringify(Object.fromEntries(['A', 'E'].map(s => [s, T.ai[s] && Object.values(T.ai[s].R).map(r => r.role + (r.st ? '/' + r.st : '')).join(',')]))));

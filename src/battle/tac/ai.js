@@ -70,6 +70,13 @@ function hold(T, s, r) { if (s.ord && (s.ord.t === 'hold' || s.ord.t === 'attack
 // fraction of open cells on the straight line a->b (0 = all cover)
 function openness(T, a, b) { let n = 0, o = 0; const k = Math.ceil(dist(a, b) / 40); for (let q = 1; q < k; q++) { const t = terrAt(T, a.x + (b.x - a.x) * q / k, a.y + (b.y - a.y) * q / k); n++; if (t >= 0 && TERR[t].cover < 0.2 && TERR[t].blk < 0.2) o++; } return n ? o / n : 0; }
 
+// bounding overwatch: squads of alternating parity move in ~150 px legs while the others cover; true when arrived
+function bound(T, A, s, r, p, t = 'move') {
+  const d = dist(s, p); if (d < 45) { r.leg = null; return true; }
+  if ((Math.floor(T.time / 11) + s.id) % 2) { if (!r.leg || dist(s, r.leg) < 35) { hold(T, s, r); r.leg = null; return false; } }
+  if (!r.leg || dist(s, r.leg) < 35) { const L = Math.min(150, d); r.leg = d < 190 ? p : spot(T, s.x + (p.x - s.x) / d * L, s.y + (p.y - s.y) / d * L, 50); }
+  go(T, s, r, r.leg.x, r.leg.y, t); return false;
+}
 // specialists shared by both roles; return true if the squad was handled
 function special(T, A, s, r) {
   const K = KIND[s.kind];
@@ -94,7 +101,8 @@ function defend(T, A) {
   const mine = T.sq.filter(s => s.side === A.side && usable(s));
   const lost = T.obj.filter(o => o.own !== A.side).sort((a, b) => weightNear(A, a, 200) - weightNear(A, b, 200));
   // counterattack: reserve (+ armour if no AT seen there) goes for the weakest-held lost flag
-  const tgt = lost[0];
+  for (const o of T.obj) if (o.own === A.side) A['l' + o.id] = T.time;
+  const tgt = lost.find(o => T.time - (A['l' + o.id] ?? 0) > 20 / A.k);
   for (const s of mine) {
     const r = A.R[s.id] || (A.R[s.id] = { role: 'fire', hx: s.x, hy: s.y });
     if (special(T, A, s, r)) continue;
@@ -147,7 +155,7 @@ function attack(T, A) {
     }
     planAttack(T, A, mine); if (!A.main) return;
   }
-  const M = A.main, late = T.time > T.limit * 0.65, threatsAT = knownNear(A, M, 500, isAT), fb = knownNear(A, M, 500, isFire);
+  const M = A.main, late = T.time > T.limit * 0.65 || (T.time > 120 && mine.length >= 3 * Math.max(1, A.known.filter(m => T.time - m.t < 30).length)), threatsAT = knownNear(A, M, 500, isAT), fb = knownNear(A, M, 500, isFire);
   const base = (lat, d) => ({ x: M.x - A.flank * lat, y: M.y - A.fy * d });
   let baseReady = true;
   for (const s of mine) {
@@ -168,15 +176,15 @@ function attack(T, A) {
       else if (tg) engage(T, s, r, tg); else hold(T, s, r);
       continue;
     }
-    if (r.role === 'fix') { const p = r.wp || (r.wp = spot(T, M.x + (Math.random() - 0.5) * 80, M.y - A.fy * 200, 90)); if (dist(s, p) > 40) go(T, s, r, p.x, p.y, 'sneak'); else { const tg = knownNear(A, s, K.rng)[0]; tg ? engage(T, s, r, tg) : (late ? go(T, s, r, M.x, M.y, 'move') : hold(T, s, r)); } continue; }
-    if (r.role === 'res') { const p = spot(T, M.x - A.flank * 30, M.y - A.fy * 330, 80); if (late || T.time - A.t0 > 120) { r.role = 'man'; r.lat = 80; } else go(T, s, r, p.x, p.y, 'move'); continue; }
+    if (r.role === 'fix') { const p = r.wp || (r.wp = spot(T, M.x + (Math.random() - 0.5) * 80, M.y - A.fy * 200, 90)); if (!bound(T, A, s, r, p, 'sneak')) { /* moving up */ } else { const tg = knownNear(A, s, K.rng)[0]; tg ? engage(T, s, r, tg) : (late ? go(T, s, r, M.x, M.y, 'move') : hold(T, s, r)); } continue; }
+    if (r.role === 'res') { const p = spot(T, M.x - A.flank * 30, M.y - A.fy * 330, 80); if (late || T.time - A.t0 > 200) { r.role = 'man'; r.lat = 80; } else go(T, s, r, p.x, p.y, 'move'); continue; }
     if (r.role === 'at') { const p = spot(T, M.x - A.flank * 40, M.y - A.fy * 260, 80); go(T, s, r, p.x, p.y, 'sneak'); continue; }
     // manoeuvre: covered waypoint on the flank, wait for the base of fire, smoke, then rush
     if (!r.st) { r.st = 'app'; r.t0 = T.time; r.wp = spot(T, M.x + A.flank * r.lat, M.y - A.fy * (130 + (s.id % 2) * 50), 100, 0, fb); }
-    if (r.st === 'app') { go(T, s, r, r.wp.x, r.wp.y, dist(s, r.wp) > 300 ? 'move' : 'sneak'); if (dist(s, r.wp) < 45 || T.time - r.t0 > 80) { r.st = 'wait'; r.t0 = T.time; } }
+    if (r.st === 'app') { if (bound(T, A, s, r, r.wp, dist(s, r.wp) > 300 ? 'move' : 'sneak') || T.time - r.t0 > 150) { r.st = 'wait'; r.t0 = T.time; } }
     else if (r.st === 'wait') {
       hold(T, s, r);
-      if ((baseReady && T.time - r.t0 > 4 + (s.id % 3) * 3) || T.time - r.t0 > 30 || late) {
+      if ((baseReady && T.time - r.t0 > 12 + (s.id % 3) * 6) || T.time - r.t0 > 55 || late) {
         r.st = 'go'; r.t0 = T.time;
         if (openness(T, s, M) > 0.45 && knownNear(A, M, 320).length) { A.smokeReq = { x: s.x + (M.x - s.x) * 0.55, y: s.y + (M.y - s.y) * 0.55 }; r.tw = T.time + 3.5; }
       }
