@@ -3,6 +3,7 @@ import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, FORT, rank, upw, cnt, inc
 import { A, reset, chance, abilityWhy, defb } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
+import { cinematic } from './command.js';
 import { zoomAt, centerOn, cam } from '../map/mapview.js';
 
 const $ = s => document.querySelector(s);
@@ -69,7 +70,8 @@ function panel() {
       const g = src && G.useSrc ? S.r[src].p * 0.7 : 0, fp = cpow(G.force) + g, o = Math.round(chance(fp, sel) * 100);
       if (fr) {
         if (src) h += `<div class="row"><button class="btn sm ${G.useSrc ? 'gold' : ''}" data-a="src">${G.useSrc ? 'Using' : 'Add'} ${nm(src)} garrison<small>+${Math.round(S.r[src].p * 0.7)} strength</small></button></div>`;
-        h += `<p class="odds">Your ${Math.round(fp)} vs their ${Math.round(r.p)} (defense ×${defb(sel).toFixed(2)}) · <b class="${o >= 60 ? 'g' : o >= 35 ? 'y' : 'r'}">${o}% chance</b></p>
+        const ev = Math.round(r.p * Math.sqrt(defb(sel)) * 1.1), pct = fp + ev ? Math.round(fp / (fp + ev) * 100) : 50, verdict = !fp ? 'Pick troops to see the odds' : o >= 75 ? 'Decisive victory' : o >= 55 ? 'Likely victory' : o >= 40 ? 'Close fight' : o >= 20 ? 'Likely defeat' : 'Crushing defeat';
+        h += `<div class="bop" aria-label="Balance of power"><div class="bb"><i style="width:${pct}%"></i><u></u></div><div class="lb"><span><b>${Math.round(fp)}</b> you</span><span class="${o >= 60 ? 'g' : o >= 35 ? 'y' : 'r'}">${verdict}${fp ? ' · ' + o + '%' : ''}</span><span>them <b>${ev}</b></span></div></div>
         <div class="row"><button class="btn" data-a="auto" ${fp ? '' : 'disabled'}>${bt ? 'Send to the fight' : 'Auto-resolve'}</button><button class="btn hot" data-a="lead" ${fp && !bt ? '' : 'disabled'}>Lead the assault</button></div>`;
       }
     } else h += `<p class="mute">Deep behind enemy lines. Soften it up with missiles or bombers.</p>`;
@@ -104,7 +106,11 @@ const logR = () => set($('#log'), G.S.log.map(x => `<li class="${x.h ? 'h' : ''}
 export function renderUI() { hud(); panel(); base(); orders(); logR(); }
 
 // In-page dialog. btns: [[label, fn, cls]]; a button closes the dialog after running fn.
+// Dialogs wait while a personal battle is on screen, then show once you're back on the map.
+const queued = [];
+on('mini:close', () => { while (queued.length) { const q = queued.shift(); modal(q[0], q[1]); } });
 export function modal(html, btns) {
+  if (!document.querySelector('#ov').hidden) { queued.push([html, btns]); return null; }
   const m = document.createElement('div'); m.className = 'mdl'; m.setAttribute('role', 'dialog');
   m.innerHTML = `<div class="dlg">${html}<div class="row">${btns.map((b, i) => `<button class="btn ${b[2] || ''}" data-i="${i}">${b[0]}</button>`).join('')}</div></div>`;
   m.addEventListener('click', e => { const t = e.target.closest('[data-i]'); if (!t) return; m.remove(); const f = btns[+t.dataset.i][1]; if (f) f(); save(); renderUI(); });
@@ -157,8 +163,8 @@ export function initUI() {
     else if (a === 'fort') A.fortify(sel);
     else if (a === 'ab') A.ability(t.dataset.t, sel);
     else if (a === 'auto') { A.assault(sel, true, G.useSrc ? A.src(sel) : null); G.useSrc = false; }
-    else if (a === 'lead') { const o = A.assault(sel, false, G.useSrc ? A.src(sel) : null); G.useSrc = false; if (o) startMini(o); }
-    else if (a === 'def') { const b = busy(sel); if (b && b.side === 'E') startMini({ mode: 'def', reg: sel, A: G.S.r[sel].p, D: b.atk, b, comp: G.S.r[sel].comp }); }
+    else if (a === 'lead') { const o = A.assault(sel, false, G.useSrc ? A.src(sel) : null); G.useSrc = false; if (o) cinematic(sel, 'atk', () => startMini(o)); }
+    else if (a === 'def') { const b = busy(sel); if (b && b.side === 'E') { const o = { mode: 'def', reg: sel, A: G.S.r[sel].p, D: b.atk, b, comp: G.S.r[sel].comp }; G.paused = true; cinematic(sel, 'def', () => startMini(o)); } }
     save(); renderUI();
   });
   $('#orders').addEventListener('click', e => { const t = e.target.closest('[data-a="sup"]'); if (!t || t.disabled) return; A.supply(); save(); renderUI(); });

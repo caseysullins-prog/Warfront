@@ -107,7 +107,7 @@ export function mix(p) {
 }
 export const compOf = k => { const r = G.S.r[k]; return r.comp || mix(r.p); };
 export const cnt = o => Object.values(G.S.r).filter(x => x.o === o).length;
-export const inc = () => { let s = 12 * (G.S.b.hq - 1); for (const k in G.S.r) if (G.S.r[k].o === 'A') s += INC[k] || 2; return s; };
+export const inc = () => { let s = 12 * (G.S.b.hq - 1); for (const k in G.S.r) if (G.S.r[k].o === 'A') s += (INC[k] || 2) * (G.S.r[k].req > G.S.t ? 0.5 : 1); return s; };
 export const fm = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.floor(n).toLocaleString();
 export const nm = k => RG[k][0];
 export const odds = (a, d) => a <= 0 ? 0 : a * a / (a * a + d * d);

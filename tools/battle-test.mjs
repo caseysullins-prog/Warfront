@@ -21,12 +21,10 @@ let lead = false;
 for (const k of await p.evaluate(() => Object.keys(window.__warfront.S.r).filter(k => window.__warfront.S.r[k].o === 'E').sort((a, b) => (a === 'mos') - (b === 'mos')))) {
   await p.evaluate(k => { const G = window.__warfront; G.sel = k; G.S.r[k].p = 25; }, k);
   await p.clock.runFor(300);
-  if (await p.locator('#panel [data-a=all][data-u=inf]').count()) { lead = k; break; }
+  if (await p.locator('#panel [data-a=all][data-u=inf]').count()) { await p.evaluate(() => document.querySelector('#panel [data-a=all][data-u=inf]').click()); await p.clock.runFor(300); if (await p.locator('#panel [data-a=lead]:not([disabled])').count()) { lead = k; await p.evaluate(() => document.querySelector('#panel [data-a=lead]').click()); break; } }
 }
 if (!lead) fail('no enemy region on the front to attack');
-await p.click('.tab[data-t=region]').catch(() => {}); await p.clock.runFor(300);
-await p.click('#panel [data-a=all][data-u=inf]'); await p.clock.runFor(300);
-await p.click('#panel [data-a=lead]'); await p.clock.runFor(2500);
+await p.clock.runFor(2500);
 if (await p.locator('#ov').isHidden()) fail('battle overlay did not open');
 let held = false, i = 0, shot = false;
 for (; i < 1500; i++) {

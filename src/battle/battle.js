@@ -37,7 +37,7 @@ export function initBattle() {
     const b = e.target.closest('[data-w]'); if (!b || b.disabled || !M || M.end) return;
     M.w = M.w === b.dataset.w ? 'mg' : b.dataset.w; emit('mini:weapon', M.w);
   });
-  $('#back').onclick = () => { M = null; ov.hidden = true; G.paused = false; emit('change'); };
+  $('#back').onclick = () => { M = null; ov.hidden = true; G.paused = false; emit('change'); emit('mini:close'); };
   window.__mini = { get: () => M, start: startMini }; // test hook
 }
 

@@ -60,6 +60,17 @@ export function fitKeys(keys, pad = 60) {
   cam.x = (x0 + x1) / 2 - cw / cam.z / 2; cam.y = (y0 + y1) / 2 - ch / cam.z / 2; clamp();
 }
 export function centerOn(k, z) { if (z) cam.z = z; clamp(); cam.x = RG[k][1] - cw / cam.z / 2; cam.y = RG[k][2] - ch / cam.z / 2; clamp(); }
+// Smooth camera flight to a region (or world point); cb runs on arrival.
+let fly = null;
+export function flyTo(k, z, ms = 700, cb) {
+  const x = typeof k === 'string' ? RG[k][1] : k[0], y = typeof k === 'string' ? RG[k][2] : k[1];
+  fly = { x0: cam.x + cw / cam.z / 2, y0: cam.y + ch / cam.z / 2, z0: cam.z, x, y, z1: Math.max(zMin(), Math.min(zMax(), z || cam.z)), t0: performance.now(), ms, cb };
+}
+function stepFly(now) {
+  if (!fly) return; const f = fly, s = Math.min(1, (now - f.t0) / f.ms), e = s < 0.5 ? 2 * s * s : 1 - (-2 * s + 2) ** 2 / 2;
+  cam.z = f.z0 * (f.z1 / f.z0) ** e; cam.x = f.x0 + (f.x - f.x0) * e - cw / cam.z / 2; cam.y = f.y0 + (f.y - f.y0) * e - ch / cam.z / 2; clamp();
+  if (s >= 1) { fly = null; if (f.cb) f.cb(); }
+}
 export const toScreen = (x, y) => [(x - cam.x) * cam.z, (y - cam.y) * cam.z];
 
 function resize() {
@@ -103,7 +114,7 @@ function input() {
   const up = e => {
     if (!P.has(e.pointerId)) return; P.delete(e.pointerId);
     if (P.size < 2) pinch = null;
-    if (P.size === 0 && !drag && performance.now() - t0 < 700 && e.type === 'pointerup') { const k = regionAt(sx0, sy0); if (k) { G.sel = k; emit('select', k); } }
+    if (P.size === 0 && !drag && performance.now() - t0 < 700 && e.type === 'pointerup') { const k = regionAt(sx0, sy0); if (k) { G.sel = k; emit('select', k); } else emit('map:blank'); }
     if (P.size === 1) { drag = true; } // finishing a pinch: never treat as tap
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -114,6 +125,7 @@ function input() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  stepFly(now);
   if (G.paused || document.hidden) { last = now; return; }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const t = now / 1000, z = cam.z, S = G.S;
@@ -163,13 +175,12 @@ function frame(now) {
   for (const k in RG) {
     const [name, x, y] = RG[k], r = S.r[k], [sx, sy] = toScreen(x, y);
     if (sx < -60 || sy < -40 || sx > cw + 60 || sy > ch + 40) continue;
-    const R = 12, bt = busy(k);
+    const big = Math.sqrt(WORLD.regions[k].a) * z, small = big < 34 && k !== G.sel, R = small ? 8.5 : 12, bt = busy(k);
     if (bt) { cx.strokeStyle = `rgba(240,196,25,${0.35 + 0.65 * pulse})`; cx.lineWidth = 3; cx.beginPath(); cx.arc(sx, sy, R + 5, 0, 7); cx.stroke(); }
     cx.fillStyle = BADGE[r.o]; cx.strokeStyle = k === G.sel ? '#fff' : '#0b0f09'; cx.lineWidth = k === G.sel ? 3 : 2;
     cx.beginPath(); cx.arc(sx, sy, R, 0, 7); cx.fill(); cx.stroke();
     if (k === HQ || k === CAPITAL) star(sx, sy - R - 7, k === HQ ? '#f0c419' : '#ffb0a3');
-    cx.fillStyle = '#fff'; cx.font = '700 12px Oswald, Impact, sans-serif'; cx.fillText(Math.round(r.p), sx, sy + 0.5);
-    const big = Math.sqrt(WORLD.regions[k].a) * z;
+    cx.fillStyle = '#fff'; cx.font = small ? '700 9.5px Oswald, Impact, sans-serif' : '700 12px Oswald, Impact, sans-serif'; cx.fillText(Math.round(r.p), sx, sy + 0.5);
     if (k === G.sel || big > 70 || (showAll && big > 38)) {
       cx.font = '600 11px Inter, system-ui, sans-serif'; cx.lineWidth = 3; cx.strokeStyle = 'rgba(12,18,22,.9)';
       cx.strokeText(name, sx, sy + R + 10); cx.fillStyle = '#e6eadf'; cx.fillText(name, sx, sy + R + 10);

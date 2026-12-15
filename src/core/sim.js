@@ -1,6 +1,6 @@
 // Simulation: economy, attrition battles, enemy + allied AI, travel, abilities, orders. No DOM here.
 import { G, U, UK, BL, ABL, RANKS, NB, HQ, CAPITAL, ZERO, FORT, INC, fresh, save, rank, upw, inc, nm, cpow, odds, busy, cnt,
-  scale, addc, sync, hit, mix, travel, front, hops } from './state.js';
+  scale, addc, sync, hit, mix, travel, front, hops, fm } from './state.js';
 import { emit } from './bus.js';
 
 // ---- tuning (tools/balance.mjs runs whole campaigns to pick these) ----
@@ -39,6 +39,7 @@ function capture(k, comp, d0, how) {
   const loot = Math.round(d0 * (ai ? 6 : 15)); G.S.f += loot; gain(Math.round((20 + d0 * (how === 'lead' ? 1.5 : 1)) * (ai ? 0.4 : 1)));
   log(`${ai ? 'Local forces retook' : 'Captured'} ${nm(k)} (+$${loot})`, 1); toast(nm(k) + ' captured!'); emit('capture', k);
   prog('cap', 1, k);
+  if (!ai) emit('capture:choice', k);
   if (k === CAPITAL && !G.S.won) end(true);
 }
 export function fall(k, p) {
@@ -306,6 +307,15 @@ export const A = {
   buildCost: k => Math.round(BL[k].c * 1.8 ** G.S.b[k]),
   build(k) { const l = G.S.b[k], c = A.buildCost(k); if (G.S.f < c || l >= 6 || rank() < BL[k].r + Math.max(0, l - 1)) return; G.S.f -= c; G.S.b[k]++; log(BL[k].n + (l ? ' upgraded to level ' + (l + 1) : ' built')); emit('build', k); return true; },
   buy(k, n) { if (!upw(k) || G.S.f < U[k].c * n) return; G.S.f -= U[k].c * n; G.S.res[k] += n; emit('buy', { k, n }); prog('rec', n, k); return true; },
+  // After a capture: 'stab' = provisional government (full income, keep garrison);
+  // 'req' = requisition assets (cash now, garrison -40%, half income for 4 min).
+  reqAmt: k => Math.round((inc() * 25 + (INC[k] || 2) * 120) / 50) * 50,
+  postCapture(k, how) {
+    const r = G.S.r[k]; if (r.o !== 'A') return;
+    if (how === 'req') { const c = A.reqAmt(k); G.S.f += c; for (const u in r.comp) r.comp[u] = Math.floor(r.comp[u] * 0.6); if (!Object.values(r.comp).some(v => v > 0)) r.comp.inf = 1; sync(r); r.req = G.S.t + 240; log(`Requisitioned ${nm(k)}: oil and industrial assets seized (+$${fm(c)})`, 1); emit('supply', c); }
+    else { gain(10); log(`Provisional government installed in ${nm(k)}`); }
+    save(); return true;
+  },
   supplyAmt: () => Math.round(inc() * 60),
   supply() { const S = G.S; if (S.sup > 0) return; const a = A.supplyAmt(); S.f += a; S.sup = 180; log(`Supply drop collected (+$${a})`); emit('supply', a); return true; },
   awayPay: sec => Math.round(inc() * Math.min(sec, 7200) * 0.3),
