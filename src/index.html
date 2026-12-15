@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warfront</title>
+<meta name="claude:search" content="Warfront is a modern war strategy game prototype on a real world map. You start as a low-ranking US officer, recruit infantry, tanks, helicopters and drones, upgrade your base, and push a moving front line against a fictional enemy bloc. Battles can be auto-resolved or played as a tap-to-shoot defense where you call in airstrikes. Similar to Hearts of Iron, Risk or a mobile war tycoon game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#10140e;--pn:#1a2016;--ln:#2d3627;--ink:#eceee4;--mu:#a3ab98;--a:#4a90e2;--e:#e0513b;--y:#f0c419}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4,.big,.st2 b{font-family:Oswald,Impact,sans-serif;font-weight:600}
+button{font:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hud{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:#151a12;border-bottom:1px solid var(--ln)}
+.hud h1{margin:0;font-size:22px;color:var(--y)}
+.ab{background:var(--a);color:#06121f;font:700 15px Oswald,sans-serif;padding:6px 8px;border-radius:6px}
+.rk{flex:1 1 150px}.rk b{display:block;font-size:16px;line-height:1.2}.rk small{color:var(--mu);font-size:13px}
+.xp{height:6px;background:var(--ln);border-radius:3px;margin-top:4px;overflow:hidden}.xp i{display:block;height:100%;background:var(--y);width:0;transition:width .3s}
+.st2 b{font-size:21px;display:block;line-height:1.1}.st2 small{color:var(--mu);font-size:13px}
+</style>
+<header class="hud">
+<h1>Warfront</h1>
+<span class="ab" id="ab">2LT</span>
+<div class="rk"><b id="rn">Second Lieutenant</b><small id="xpt">0 / 100 XP</small><div class="xp"><i id="xpb"></i></div></div>
+<div class="st2"><b id="fd">$800</b><small id="ic"></small></div>
+<div class="st2"><b id="rc"></b><small>regions held</small></div>
+</header>
+
+<style>
+.mapw{position:relative;height:clamp(320px,62vh,760px);background:#132029;border-bottom:1px solid var(--ln)}
+#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.mapctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+.mapctl .btn{background:rgba(26,32,22,.88);border-color:var(--ln);font:600 15px Oswald,sans-serif}
+.hint{margin:0;padding:6px 16px;font-size:13px;color:var(--mu);background:#151a12}
+.hint i{display:inline-block;width:18px;height:0;border-top:3px dashed var(--e);vertical-align:middle;margin:0 4px}
+</style>
+<div class="mapw" id="mapw">
+<canvas id="map" role="img" aria-label="World war map. Regions are colored by who controls them."></canvas>
+<div class="mapctl"><button class="btn sq" id="zin" aria-label="Zoom in">+</button><button class="btn sq" id="zout" aria-label="Zoom out">−</button><button class="btn sq" id="zhq" aria-label="Center on HQ">HQ</button></div>
+</div>
+<p class="hint">Blue is yours, red is the Iron Pact, grey is neutral. <i></i>is the front line. Tap a region; drag to pan, pinch or scroll to zoom.</p>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.box{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:16px}
+h2{font-size:20px;margin:0 0 6px}
+.btn{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #3a4a5e;background:#22344a;color:#fff;cursor:pointer;font-weight:600}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.hot{background:var(--e);border-color:var(--e)}
+.btn.sm{font-size:14px;padding:6px 10px}
+.btn small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.btn:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.btn.sq{width:44px;padding:0}.btn.w{padding:0 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.card{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--ln)}
+.card h4{margin:0;font-size:17px}.card h4 small{color:var(--mu);font:500 13px Inter,sans-serif;margin-left:6px}.card p{margin:2px 0 0;color:var(--mu);font-size:14px}
+.card .row{margin:0;flex:none}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ph h3{margin:0;font-size:26px;line-height:1.1}
+.big{font-size:34px;line-height:1;text-align:right}.big small{display:block;font:500 12px Inter,sans-serif;color:var(--mu)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;margin-top:6px}
+.tag.A{background:rgba(74,144,226,.2);color:#9cc6f5}.tag.E{background:rgba(224,81,59,.2);color:#f59a8b}.tag.N{background:rgba(125,132,113,.25);color:#c8cdbc}
+.alert{margin:12px 0;padding:10px 12px;border-radius:8px;background:rgba(224,81,59,.14);border:1px solid rgba(224,81,59,.45);font-size:14px}
+.bar{height:6px;background:rgba(0,0,0,.35);border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--y)}
+.lab{font-weight:600;margin:14px 0 0}
+.mute{color:var(--mu);font-size:14px}
+.st{display:flex;align-items:center;gap:8px;padding:6px 0}.st span{flex:1}.st small{display:block;color:var(--mu);font-size:12px}.st b{width:28px;text-align:center}
+.odds{font-size:14px;color:var(--mu);margin:10px 0 0}.g{color:#7ddc8a}.y{color:var(--y)}.r{color:#ff8a78}
+#log{list-style:none;margin:0;padding:0;font-size:14px;max-height:260px;overflow:auto}
+#log li{padding:6px 0;border-top:1px solid var(--ln);color:var(--mu)}#log li.h{color:var(--ink)}
+#log time{font-variant-numeric:tabular-nums;margin-right:8px;color:var(--mu)}
+.small{font-size:13px;color:var(--mu);margin:12px 0 0}
+</style>
+<main>
+<section class="box" id="panel"></section>
+<section class="box"><h2>Base</h2><div id="blds"></div></section>
+<section class="box"><h2>Recruit</h2><div id="units"></div></section>
+<section class="box"><h2>War log</h2><ol id="log"></ol>
+<div class="row"><button class="btn sm" id="reset">New campaign</button></div>
+<p class="small">Prototype. The Iron Pact is a fictional enemy bloc. Progress saves in this browser.</p></section>
+</main>
+
+<style>
+#toast{position:fixed;left:50%;top:84px;transform:translate(-50%,-16px);background:var(--y);color:#141006;font-weight:700;padding:10px 16px;border-radius:8px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#ov{position:fixed;inset:0;z-index:20;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{display:block;width:100%;height:100%}
+.mh{position:absolute;top:0;left:0;right:0;padding:10px 16px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;background:rgba(0,0,0,.55);color:#fff;pointer-events:none;font-size:14px}
+.mh b{font:600 19px Oswald,sans-serif;flex:1 1 100%}
+.hp{flex:1 1 80px;height:10px;background:rgba(255,255,255,.15);border-radius:5px;overflow:hidden}.hp i{display:block;height:100%;background:#7ddc8a}
+.mb{position:absolute;right:16px;bottom:16px}
+#air.ready{background:var(--y);border-color:var(--y);color:#141006}
+#mres,#end{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.65);padding:16px}
+#end{position:fixed;z-index:40}
+.dlg{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:24px;max-width:360px;text-align:center}
+.dlg h2{font-size:38px;margin:0 0 6px}.dlg p{color:var(--mu)}
+</style>
+<div id="toast" role="status"></div>
+<div id="ov" hidden>
+<canvas id="cv"></canvas>
+<div class="mh"><b id="mt"></b><span>Line</span><div class="hp"><i id="mhp"></i></div><span id="mleft"></span><span id="mk"></span><span>Tap enemies to fire</span></div>
+<div class="mb"><button class="btn hot" id="air">Airstrike</button></div>
+<div id="mres" hidden><div class="dlg"><h2 id="mrh"></h2><p id="mrp"></p><button class="btn" id="back">Back to the map</button></div></div>
+</div>
+<div id="end" hidden><div class="dlg"><h2 id="eh"></h2><p id="ep"></p><button class="btn" id="again">New campaign</button></div></div>
+
+<script>/*APP*/</script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warfront</title>
+<meta name="claude:search" content="Warfront is a modern war strategy game prototype on a world map. You start as a low-ranking US officer, recruit infantry, tanks, helicopters and drones, upgrade your base, and push a moving front line against a fictional enemy bloc. Battles can be auto-resolved or played as a tap-to-shoot defense where you call in airstrikes. Similar to Hearts of Iron, Risk or a mobile war tycoon game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#10140e;--pn:#1a2016;--ln:#2d3627;--ink:#eceee4;--mu:#a3ab98;--a:#4a90e2;--e:#e0513b;--y:#f0c419}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4,.big,.st2 b{font-family:Oswald,Impact,sans-serif;font-weight:600}
+button{font:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hud{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:#151a12;border-bottom:1px solid var(--ln)}
+.hud h1{margin:0;font-size:22px;color:var(--y)}
+.ab{background:var(--a);color:#06121f;font:700 15px Oswald,sans-serif;padding:6px 8px;border-radius:6px}
+.rk{flex:1 1 150px}.rk b{display:block;font-size:16px;line-height:1.2}.rk small{color:var(--mu);font-size:13px}
+.xp{height:6px;background:var(--ln);border-radius:3px;margin-top:4px;overflow:hidden}.xp i{display:block;height:100%;background:var(--y);width:0;transition:width .3s}
+.st2 b{font-size:21px;display:block;line-height:1.1}.st2 small{color:var(--mu);font-size:13px}
+</style>
+<header class="hud">
+<h1>Warfront</h1>
+<span class="ab" id="ab">2LT</span>
+<div class="rk"><b id="rn">Second Lieutenant</b><small id="xpt">0 / 100 XP</small><div class="xp"><i id="xpb"></i></div></div>
+<div class="st2"><b id="fd">$800</b><small id="ic">+$29/s</small></div>
+<div class="st2"><b id="rc">7 / 24</b><small>regions held</small></div>
+</header>
+
+<style>
+.mapw{overflow-x:auto;background:#152229;border-bottom:1px solid var(--ln)}
+#map{display:block;width:max(100%,960px);height:auto}
+.land{fill:#2c3626;stroke:#3d4a33;stroke-width:1.5;stroke-linejoin:round}
+.link{stroke:rgba(255,255,255,.14);stroke-width:1.5}
+.front{stroke:var(--e);stroke-width:3.5;stroke-dasharray:8 6;animation:mv 1s linear infinite}
+.fight{stroke:var(--y);stroke-width:5;stroke-dasharray:4 4;animation:mv .4s linear infinite}
+@keyframes mv{to{stroke-dashoffset:-14}}
+.rg{cursor:pointer}.rg>.dot{stroke:#0b0f09;stroke-width:2.5}.rg.sel>.dot{stroke:#fff;stroke-width:3.5}
+.ring{fill:none;stroke:var(--y);stroke-width:3;animation:pl 1s ease-in-out infinite}
+@keyframes pl{50%{opacity:.2}}
+.pw{fill:#fff;font:700 13px Oswald,sans-serif;text-anchor:middle;pointer-events:none}
+.nm{fill:#dfe3d6;font:600 10.5px Inter,sans-serif;text-anchor:middle;paint-order:stroke;stroke:#152229;stroke-width:3;pointer-events:none}
+.hq{fill:var(--y);stroke:#0b0f09;stroke-width:1;pointer-events:none}
+.hint{margin:0;padding:6px 16px;font-size:13px;color:var(--mu);background:#151a12}
+.hint i{display:inline-block;width:18px;height:0;border-top:3px dashed var(--e);vertical-align:middle;margin:0 4px}
+</style>
+<div class="mapw" id="mapw">
+<svg id="map" viewBox="0 0 1000 420" role="img" aria-label="World war map with regions colored by who controls them">
+<path class="land" d="M41 69L111 56L236 50L319 83L347 111L292 139L278 181L269 225L231 200L208 192L175 161L153 117L83 83Z"/>
+<path class="land" d="M278 222L333 222L403 269L389 311L347 347L306 403L292 375L300 300L275 264Z"/>
+<path class="land" d="M375 83L444 56L417 19L333 28L306 36Z"/>
+<path class="land" d="M472 150L472 128L486 117L514 106L522 92L514 78L542 56L583 56L667 50L778 36L889 50L1000 61L944 83L889 111L861 139L839 167L806 194L792 222L778 244L772 208L750 189L722 228L700 194L658 181L644 203L619 214L597 167L600 150L578 136L556 144L533 144L508 133L486 150Z"/>
+<path class="land" d="M486 111L500 106L494 86L484 92Z"/>
+<path class="land" d="M872 128L880 134L868 158L860 154Z"/>
+<path class="land" d="M453 192L486 152L528 147L589 164L619 217L642 219L611 292L589 328L556 347L533 297L525 239L478 236L453 211Z"/>
+<path class="land" d="M817 311L861 283L894 281L925 325L906 358L819 344Z"/>
+<path class="land" d="M768 238L800 246L812 256L782 254Z"/>
+<g id="edges"></g><g id="nodes"></g>
+</svg>
+</div>
+<p class="hint">Blue is yours, red is the Iron Pact, grey is neutral. <i></i>is the front line. Tap any region.</p>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.box{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:16px}
+h2{font-size:20px;margin:0 0 6px}
+.btn{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #3a4a5e;background:#22344a;color:#fff;cursor:pointer;font-weight:600}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.hot{background:var(--e);border-color:var(--e)}
+.btn.sm{font-size:14px;padding:6px 10px}
+.btn small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.btn:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.btn.sq{width:44px;padding:0}.btn.w{padding:0 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.card{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--ln)}
+.card h4{margin:0;font-size:17px}.card h4 small{color:var(--mu);font:500 13px Inter,sans-serif;margin-left:6px}.card p{margin:2px 0 0;color:var(--mu);font-size:14px}
+.card .row{margin:0;flex:none}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ph h3{margin:0;font-size:26px;line-height:1.1}
+.big{font-size:34px;line-height:1;text-align:right}.big small{display:block;font:500 12px Inter,sans-serif;color:var(--mu)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;margin-top:6px}
+.tag.A{background:rgba(74,144,226,.2);color:#9cc6f5}.tag.E{background:rgba(224,81,59,.2);color:#f59a8b}.tag.N{background:rgba(125,132,113,.25);color:#c8cdbc}
+.alert{margin:12px 0;padding:10px 12px;border-radius:8px;background:rgba(224,81,59,.14);border:1px solid rgba(224,81,59,.45);font-size:14px}
+.bar{height:6px;background:rgba(0,0,0,.35);border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--y)}
+.lab{font-weight:600;margin:14px 0 0}
+.mute{color:var(--mu);font-size:14px}
+.st{display:flex;align-items:center;gap:8px;padding:6px 0}.st span{flex:1}.st small{display:block;color:var(--mu);font-size:12px}.st b{width:28px;text-align:center}
+.odds{font-size:14px;color:var(--mu);margin:10px 0 0}.g{color:#7ddc8a}.y{color:var(--y)}.r{color:#ff8a78}
+#log{list-style:none;margin:0;padding:0;font-size:14px;max-height:260px;overflow:auto}
+#log li{padding:6px 0;border-top:1px solid var(--ln);color:var(--mu)}#log li.h{color:var(--ink)}
+#log time{font-variant-numeric:tabular-nums;margin-right:8px;color:var(--mu)}
+.small{font-size:13px;color:var(--mu);margin:12px 0 0}
+</style>
+<main>
+<section class="box" id="panel"></section>
+<section class="box"><h2>Base</h2><div id="blds"></div></section>
+<section class="box"><h2>Recruit</h2><div id="units"></div></section>
+<section class="box"><h2>War log</h2><ol id="log"></ol>
+<div class="row"><button class="btn sm" id="reset">New campaign</button></div>
+<p class="small">Prototype. The Iron Pact is a fictional enemy bloc. Progress saves in this browser.</p></section>
+</main>
+
+<style>
+#toast{position:fixed;left:50%;top:84px;transform:translate(-50%,-16px);background:var(--y);color:#141006;font-weight:700;padding:10px 16px;border-radius:8px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#ov{position:fixed;inset:0;z-index:20;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{display:block;width:100%;height:100%}
+.mh{position:absolute;top:0;left:0;right:0;padding:10px 16px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;background:rgba(0,0,0,.55);color:#fff;pointer-events:none;font-size:14px}
+.mh b{font:600 19px Oswald,sans-serif;flex:1 1 100%}
+.hp{flex:1 1 80px;height:10px;background:rgba(255,255,255,.15);border-radius:5px;overflow:hidden}.hp i{display:block;height:100%;background:#7ddc8a}
+.mb{position:absolute;right:16px;bottom:16px}
+#air.ready{background:var(--y);border-color:var(--y);color:#141006}
+#mres,#end{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.65);padding:16px}
+#end{position:fixed;z-index:40}
+.dlg{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:24px;max-width:360px;text-align:center}
+.dlg h2{font-size:38px;margin:0 0 6px}.dlg p{color:var(--mu)}
+</style>
+<div id="toast" role="status"></div>
+<div id="ov" hidden>
+<canvas id="cv"></canvas>
+<div class="mh"><b id="mt"></b><span>Line</span><div class="hp"><i id="mhp"></i></div><span id="mleft"></span><span id="mk"></span><span>Tap enemies to fire</span></div>
+<div class="mb"><button class="btn hot" id="air">Airstrike</button></div>
+<div id="mres" hidden><div class="dlg"><h2 id="mrh"></h2><p id="mrp"></p><button class="btn" id="back">Back to the map</button></div></div>
+</div>
+<div id="end" hidden><div class="dlg"><h2 id="eh"></h2><p id="ep"></p><button class="btn" id="again">New campaign</button></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const RANKS=['Second Lieutenant','First Lieutenant','Captain','Major','Lieutenant Colonel','Colonel','Brigadier General','Major General','Lieutenant General','General'];
+const AB=['2LT','1LT','CPT','MAJ','LTC','COL','BG','MG','LTG','GEN'];
+const RXP=[0,100,250,500,900,1500,2400,3600,5200,7500];
+const U={inf:{n:'Infantry squad',c:100,p:1,b:'barracks'},tank:{n:'M1 Abrams',c:600,p:6,b:'motor'},heli:{n:'AH-64 Apache',c:1500,p:16,b:'air'},drone:{n:'MQ-9 Reaper',c:3500,p:40,b:'drone'}};
+const BL={hq:{n:'Command HQ',d:'+10 funds per second per level',c:300,r:0},barracks:{n:'Barracks',d:'Trains infantry. +25% infantry strength per level',c:250,r:0},motor:{n:'Motor pool',d:'Builds Abrams tanks. +25% tank strength per level',c:900,r:1},air:{n:'Airfield',d:'Builds Apache helicopters. +25% per level',c:2500,r:3},drone:{n:'Drone ops',d:'Builds Reaper drones. +25% per level',c:6000,r:5}};
+const RG={use:['USA East',270,140],usw:['USA West',185,140],ala:['Alaska',85,72],can:['Canada',230,92],mex:['Mexico',212,183],car:['Central America',258,208],bra:['Brazil',360,280],arg:['Argentina',322,350],uk:['UK',490,98],weu:['Western Europe',512,124],sca:['Scandinavia',540,76],eeu:['Eastern Europe',566,110],rus:['Western Russia',625,88],sib:['Siberia',780,72],cas:['Central Asia',690,124],mde:['Middle East',625,170],naf:['North Africa',525,180],caf:['Central Africa',560,250],saf:['Southern Africa',570,322],ind:['India',718,192],chn:['China',790,152],kor:['Korea & Japan',872,140],sea:['Southeast Asia',792,222],aus:['Australia',870,320]};
+const ED='usw-use usw-can usw-mex usw-ala use-can use-mex use-car use-uk can-ala mex-car car-bra bra-arg bra-naf uk-weu uk-sca weu-sca weu-eeu weu-naf sca-eeu sca-rus eeu-rus eeu-mde rus-sib rus-cas sib-cas sib-chn sib-kor sib-ala cas-mde cas-ind cas-chn mde-naf mde-ind mde-caf naf-caf caf-saf chn-ind chn-kor chn-sea ind-sea sea-aus'.split(' ').map(e=>e.split('-'));
+const NB={};for(const k in RG)NB[k]=[];for(const[a,b]of ED){NB[a].push(b);NB[b].push(a)}
+const START={use:['A',12],usw:['A',8],can:['A',6],ala:['A',4],uk:['A',8],weu:['A',10],sca:['A',6],eeu:['E',22],rus:['E',35],sib:['E',20],cas:['E',18],mde:['E',24]};
+const ZERO=()=>({inf:0,tank:0,heli:0,drone:0});
+function fresh(){const r={};for(const k in RG){const s=START[k];r[k]={o:s?s[0]:'N',p:s?s[1]:6+Math.round(Math.random()*10)}}return{f:800,xp:0,t:0,nx:20,b:{hq:1,barracks:1,motor:0,air:0,drone:0},res:{inf:10,tank:0,heli:0,drone:0},r,log:[]}}
+let S=null;try{S=JSON.parse(localStorage.getItem('warfront1'))}catch(e){}
+if(!S||!S.r||!S.b)S=fresh();
+const save=()=>{try{localStorage.setItem('warfront1',JSON.stringify(S))}catch(e){}};
+let B=[],sel=null,force=ZERO(),paused=false,over=false;
+const rank=()=>{let i=0;while(i<9&&S.xp>=RXP[i+1])i++;return i};
+const upw=k=>{const l=S.b[U[k].b];return l?U[k].p*(1+.25*(l-1))*(1+.05*rank()):0};
+const cnt=o=>Object.values(S.r).filter(x=>x.o===o).length;
+const inc=()=>8+3*cnt('A')+10*(S.b.hq-1);
+const fm=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(1)+'k':Math.floor(n).toLocaleString();
+const nm=k=>RG[k][0];
+const fpow=f=>Object.keys(f).reduce((s,k)=>s+f[k]*upw(k),0);
+const odds=(a,d)=>a<=0?0:a*a/(a*a+d*d);
+const front=k=>NB[k].some(n=>S.r[n].o==='A');
+const busy=k=>B.find(b=>b.to===k);
+const set=(el,h)=>{if(el._h!==h){el.innerHTML=h;el._h=h}};
+const TOTAL=Object.keys(RG).length;
+
+function log(m,h){S.log.unshift({m,h:h?1:0,t:Math.floor(S.t)});if(S.log.length>30)S.log.length=30}
+let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2600)}
+function gain(x){const r0=rank();S.xp+=x;const r1=rank();if(r1>r0){toast('Promoted to '+RANKS[r1]+'!');log('Promoted to '+RANKS[r1],1)}}
+
+function hud(){const r=rank(),a=RXP[r],b=RXP[r+1];$('#ab').textContent=AB[r];$('#rn').textContent=RANKS[r];
+ $('#xpb').style.width=(b?Math.min(100,(S.xp-a)/(b-a)*100):100)+'%';$('#xpt').textContent=b?Math.floor(S.xp)+' / '+b+' XP':'Top rank';
+ $('#fd').textContent='$'+fm(S.f);$('#ic').textContent='+$'+inc()+'/s income';$('#rc').textContent=cnt('A')+' / '+TOTAL}
+
+const COL={A:'#4a90e2',E:'#e0513b',N:'#7d8471'};
+function map(){let e='';for(const[a,b]of ED){const A=S.r[a],C=S.r[b],x1=RG[a][1],y1=RG[a][2],x2=RG[b][1],y2=RG[b][2];
+ const fr=(A.o==='A'&&C.o==='E')||(A.o==='E'&&C.o==='A');
+ const fi=B.some(x=>(x.from===a&&x.to===b)||(x.from===b&&x.to===a));
+ const c=fi?'fight':fr?'front':'link';
+ if(a==='sib'&&b==='ala')e+=`<line class="${c}" x1="${x1}" y1="${y1}" x2="1000" y2="62"/><line class="${c}" x1="0" y1="62" x2="${x2}" y2="${y2}"/>`;
+ else e+=`<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`}
+ set($('#edges'),e);
+ let n='';for(const k in RG){const[name,x,y]=RG[k],r=S.r[k],bt=busy(k);
+ n+=`<g class="rg${sel===k?' sel':''}" data-id="${k}" transform="translate(${x} ${y})"><circle r="24" fill="transparent"/>${bt?'<circle class="ring" r="21"/>':''}<circle class="dot" r="15" fill="${COL[r.o]}"/>${k==='use'?'<path class="hq" d="M0-31l3 6h6l-5 4 2 6-6-4-6 4 2-6-5-4h6z"/>':''}<text class="pw" y="4.5">${Math.round(r.p)}</text><text class="nm" y="29">${name}</text></g>`}
+ set($('#nodes'),n)}
+
+function panel(){const P=$('#panel');if(!sel){set(P,'<h2>Command</h2><p class="mute">The Iron Pact is pushing west. Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Earn XP to get promoted and unlock heavier units.</p>');return}
+ const r=S.r[sel],bt=busy(sel),own={A:'Allied',E:'Iron Pact',N:'Neutral'}[r.o];
+ let h=`<div class="ph"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}">${own}</span></div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
+ if(bt){const pct=Math.round((1-bt.t/bt.dur)*100);
+  h+=`<div class="alert">${bt.side==='E'?'Under attack: '+Math.round(bt.atk)+' strength coming from '+nm(bt.from):'Your assault is under way with '+Math.round(bt.atk)+' strength'} · ${Math.ceil(bt.t)}s<div class="bar"><i style="width:${pct}%"></i></div></div>`;
+  if(bt.side==='E'&&r.o!=='E')h+=`<button class="btn hot" data-a="def">Lead the defense yourself</button>`}
+ if(r.o==='A'){const any=Object.keys(U).filter(k=>S.res[k]>0&&upw(k));
+  h+=any.length?`<p class="lab">Deploy reserves here</p><div class="row">${any.map(k=>`<button class="btn sm" data-a="dep" data-u="${k}">+1 ${U[k].n}<small>${S.res[k]} in reserve</small></button>`).join('')}<button class="btn sm" data-a="depall">Deploy all</button></div>`:`<p class="mute">No troops in reserve. Recruit some below.</p>`}
+ else if(!front(sel))h+=`<p class="mute">Not on your front line. Take a neighboring region first.</p>`;
+ else if(r.o==='N'){const c=Math.round(300+r.p*40);h+=`<p class="mute">Neutral country. Secure it with aid and a small peacekeeping force before the Iron Pact grabs it.</p><div class="row"><button class="btn" data-a="sec" ${S.f<c||bt?'disabled':''}>Secure for $${fm(c)}</button></div>`}
+ else if(!bt){const fp=fpow(force),o=Math.round(odds(fp,r.p)*100);const av=Object.keys(U).filter(k=>upw(k)&&(S.res[k]>0||force[k]>0));
+  h+=av.length?`<p class="lab">Pick your assault force</p>${av.map(k=>`<div class="st"><span>${U[k].n}<small>${S.res[k]} in reserve</small></span><button class="btn sq" data-a="m" data-u="${k}" aria-label="Fewer ${U[k].n}">−</button><b>${force[k]}</b><button class="btn sq" data-a="p" data-u="${k}" aria-label="More ${U[k].n}">+</button><button class="btn w" data-a="all" data-u="${k}">All</button></div>`).join('')}
+  <p class="odds">Your ${Math.round(fp)} vs their ${Math.round(r.p)} · <b class="${o>=60?'g':o>=35?'y':'r'}">${o}% chance</b> on auto-resolve</p>
+  <div class="row"><button class="btn" data-a="auto" ${fp?'':'disabled'}>Auto-resolve</button><button class="btn hot" data-a="lead" ${fp?'':'disabled'}>Lead the assault</button></div>`:`<p class="mute">No troops in reserve. Recruit some below.</p>`}
+ set(P,h)}
+
+function base(){const r=rank();let h='';for(const k in BL){const d=BL[k],l=S.b[k],c=Math.round(d.c*1.8**l),req=d.r+Math.max(0,l-1),max=l>=6,ok=!max&&S.f>=c&&r>=req;
+ h+=`<div class="card"><div><h4>${d.n}<small>${l?'Level '+l:'Not built'}</small></h4><p>${d.d}</p></div>${max?'<span class="mute">Max</span>':`<button class="btn sm" data-b="${k}" ${ok?'':'disabled'}>${l?'Upgrade':'Build'} $${fm(c)}${r<req?'<small>Needs '+AB[req]+'</small>':''}</button>`}</div>`}
+ set($('#blds'),h);
+ let u='';for(const k in U){const p=upw(k),l=S.b[U[k].b];
+ u+=`<div class="card"><div><h4>${U[k].n}<small>${S.res[k]} ready</small></h4><p>${l?'Strength '+(Math.round(p*10)/10)+' each':'Build the '+BL[U[k].b].n.toLowerCase()+' first'}</p></div>${l?`<div class="row"><button class="btn sm" data-u="${k}" data-n="1" ${S.f>=U[k].c?'':'disabled'}>Buy $${fm(U[k].c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f>=U[k].c*5?'':'disabled'}>×5</button></div>`:''}</div>`}
+ set($('#units'),u)}
+function logR(){set($('#log'),S.log.map(x=>`<li class="${x.h?'h':''}"><time>${Math.floor(x.t/60)}:${String(x.t%60).padStart(2,'0')}</time>${x.m}</li>`).join(''))}
+function all(){hud();map();panel();base();logR()}
+
+$('#map').addEventListener('click',e=>{const g=e.target.closest('[data-id]');if(!g)return;sel=g.dataset.id;force=ZERO();all();
+ const P=$('#panel'),t=P.getBoundingClientRect().top;if(t>innerHeight-120)P.scrollIntoView({behavior:'smooth',block:'start'})});
+$('#panel').addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||t.disabled||!sel)return;const a=t.dataset.a,u=t.dataset.u,r=S.r[sel];
+ if(a==='dep'){if(S.res[u]>0&&r.o==='A'){S.res[u]--;r.p+=upw(u)}}
+ else if(a==='depall'){if(r.o==='A')for(const k in U)if(upw(k)){r.p+=S.res[k]*upw(k);S.res[k]=0}}
+ else if(a==='p'){if(force[u]<S.res[u])force[u]++}
+ else if(a==='m'){if(force[u]>0)force[u]--}
+ else if(a==='all'){force[u]=S.res[u]}
+ else if(a==='sec'){const c=Math.round(300+r.p*40);if(S.f>=c&&r.o==='N'){S.f-=c;r.o='A';r.p=4;gain(15);log(nm(sel)+' joined the Allies');toast(nm(sel)+' secured')}}
+ else if(a==='auto'||a==='lead'){const fp=fpow(force);if(!fp||busy(sel))return;for(const k in U)S.res[k]-=force[k];const from=NB[sel].find(n=>S.r[n].o==='A');
+  if(a==='auto'){B.push({side:'A',from,to:sel,atk:fp,t:4,dur:4});log('Assault launched on '+nm(sel))}else startMini({mode:'atk',reg:sel,A:fp,D:r.p});force=ZERO()}
+ else if(a==='def'){const b=busy(sel);if(b&&b.side==='E')startMini({mode:'def',reg:sel,A:r.p,D:b.atk,b})}
+ save();all()});
+$('#blds').addEventListener('click',e=>{const t=e.target.closest('[data-b]');if(!t||t.disabled)return;const k=t.dataset.b,l=S.b[k],c=Math.round(BL[k].c*1.8**l);if(S.f<c)return;S.f-=c;S.b[k]++;log(BL[k].n+(l?' upgraded to level '+(l+1):' built'));save();all()});
+$('#units').addEventListener('click',e=>{const t=e.target.closest('[data-u]');if(!t||t.disabled)return;const k=t.dataset.u,n=+t.dataset.n;if(S.f<U[k].c*n)return;S.f-=U[k].c*n;S.res[k]+=n;save();all()});
+
+function win(k,A,D,lead){const r=S.r[k];r.o='A';r.p=Math.max(2,A-D*.6);const loot=Math.round(D*15);S.f+=loot;gain(Math.round(20+D*(lead?1.5:1)));log(`Captured ${nm(k)} (+$${fm(loot)})`,1);toast(nm(k)+' captured!');checkWin()}
+function lose(k,A){const r=S.r[k];r.p=Math.max(1,r.p-A*.5);gain(5);log('Assault on '+nm(k)+' was pushed back',1)}
+function fall(k,p){const r=S.r[k],was=r.o;r.o='E';r.p=Math.max(3,p);if(was==='A'){log(nm(k)+' fell to the Iron Pact',1);toast(nm(k)+' has fallen!')}else log('The Iron Pact seized '+nm(k),1);if(k==='use')end(false)}
+function resolve(b){const r=S.r[b.to];B=B.filter(x=>x!==b);
+ if(b.side==='A'){if(r.o==='A')return;if(Math.random()<odds(b.atk,r.p))win(b.to,b.atk,r.p);else lose(b.to,b.atk)}
+ else{if(r.o==='E')return;const D=r.p,w=b.atk*(.85+Math.random()*.3);
+  if(w>D)fall(b.to,b.atk-D*.6);else{r.p=Math.max(1,r.p-b.atk*.5);if(r.o==='A'){log('Held the line at '+nm(b.to));gain(10)}}}
+ save()}
+function ai(){let best=null,bs=0;for(const k in S.r){const r=S.r[k];if(r.o!=='E'||r.p<8)continue;
+ for(const n of NB[k]){const t=S.r[n];if(t.o==='E'||busy(n))continue;const s=r.p/(t.p+2)*(t.o==='A'?1.3:1)*(.7+Math.random()*.6);if(s>bs){bs=s;best=[k,n]}}}
+ if(!best||bs<.8)return;const[k,n]=best,src=S.r[k],atk=src.p*.6;src.p-=atk;B.push({side:'E',from:k,to:n,atk,t:9,dur:9});
+ if(S.r[n].o==='A'){log(`Iron Pact attacking ${nm(n)} with ${Math.round(atk)} strength`,1);toast(nm(n)+' is under attack!')}}
+function checkWin(){if(cnt('A')===TOTAL)end(true)}
+function end(w){over=true;$('#eh').textContent=w?'Victory':'HQ lost';$('#ep').textContent=w?`The world is free. You finished the war as ${RANKS[rank()]}.`:'The Iron Pact took USA East. Regroup and start a new campaign.';$('#end').hidden=false;save()}
+function reset(){S=fresh();B=[];sel=null;force=ZERO();over=false;$('#end').hidden=true;log('War has broken out. The Iron Pact is pushing west and you have been handed a small US force.',1);save();all()}
+let rs=0;$('#reset').onclick=()=>{const b=$('#reset');if(rs){reset();rs=0;b.textContent='New campaign';return}rs=1;b.textContent='Tap again to wipe progress';setTimeout(()=>{rs=0;b.textContent='New campaign'},3000)};
+$('#again').onclick=reset;
+
+setInterval(()=>{if(paused||over)return;const dt=.25;S.t+=dt;S.f+=inc()*dt;
+ for(const k in S.r){const r=S.r[k];if(r.o==='E')r.p=Math.min(220,r.p+dt*(.12+S.t/1800))}
+ for(const b of[...B]){b.t-=dt;if(b.t<=0)resolve(b)}
+ S.nx-=dt;if(S.nx<=0){S.nx=Math.max(6,15-S.t/90)+Math.random()*5;ai()}
+ if(Math.floor(S.t)%5===0&&S.t%1===0)save();all()},250);
+
+/* ---------- personal battle ---------- */
+const ov=$('#ov'),cv=$('#cv'),cx=cv.getContext('2d');let M=null,W=0,H=0;
+function fit(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',()=>{if(M)fit()});
+function startMini(o){paused=true;ov.hidden=false;fit();const n=Math.min(70,Math.round(8+o.D*.9)),cr=[];
+ for(let i=0;i<16;i++)cr.push([Math.random()*W,Math.random()*(H-140),8+Math.random()*24]);
+ M=Object.assign({},o,{q:n,tot:n,en:[],fx:[],tr:[],hp:100,k:0,sp:.6,cd:0,air:3,armed:false,sup:1,sh:0,cr,end:0,last:performance.now(),ax:W/2,ay:0});
+ $('#mt').textContent=(o.mode==='atk'?'Assault on ':'Defending ')+nm(o.reg);$('#mres').hidden=true;requestAnimationFrame(loop)}
+function spawn(){const D=M.D,r=Math.random(),ty=D>30&&r<Math.min(.15,D/400)?'heli':r<Math.min(.4,D/120)?'veh':'inf';
+ const s={inf:[1,26+Math.random()*12,4],veh:[4,15+Math.random()*5,14],heli:[2,40,9]}[ty];
+ M.en.push({ty,x:30+Math.random()*(W-60),y:-24,hp:s[0],mh:s[0],v:s[1],d:s[2],ph:Math.random()*6})}
+function boom(x,y,n,c,sp){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=Math.random()*sp;M.fx.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.4+Math.random()*.4,c:c||(Math.random()<.5?'#ffcf5a':'#ff7b39'),r:2+Math.random()*3})}}
+function dmg(x,y,rad,d){for(const e of M.en){const rr=rad+(e.ty==='inf'?0:10);if((e.x-x)**2+(e.y-y)**2<rr*rr&&!e.dead){e.hp-=d;if(e.hp<=0){e.dead=1;M.k++;boom(e.x,e.y,e.ty==='inf'?8:24,null,e.ty==='inf'?60:150);if(e.ty!=='inf')M.sh=Math.max(M.sh,6)}}}M.en=M.en.filter(e=>!e.dead)}
+cv.addEventListener('pointerdown',e=>{if(!M||M.end)return;const x=e.clientX,y=e.clientY;M.ax=x;M.ay=y;
+ if(M.armed){M.armed=false;M.air=10;for(let i=0;i<3;i++){const ex=x+(i-1)*55,ey=y+(Math.random()-.5)*30;M.tr.push({x1:ex,y1:-10,x2:ex,y2:ey,l:.12,c:'#fff3c4'});boom(ex,ey,30,null,230);dmg(ex,ey,60,6)}M.sh=16;return}
+ if(M.cd>0)return;M.cd=.13;M.tr.push({x1:W/2,y1:H-46,x2:x,y2:y,l:.07,c:'#ffe9a0'});boom(x,y,4,'#d9c9a0',50);dmg(x,y,20,1)});
+$('#air').onclick=()=>{if(M&&!M.end&&M.air<=0)M.armed=!M.armed};
+function loop(now){if(!M)return;const dt=Math.min(.05,(now-M.last)/1000);M.last=now;const line=H-96;
+ if(!M.end){M.cd-=dt;M.air=Math.max(0,M.air-dt);M.sp-=dt;
+  if(M.q>0&&M.sp<=0){spawn();M.q--;M.sp=Math.max(.22,1.1-M.tot/90)*(.6+Math.random()*.8)}
+  for(const e of M.en){e.ph+=dt;e.y+=e.v*dt;if(e.ty==='heli')e.x+=Math.sin(e.ph*2)*30*dt;if(e.y>line){e.dead=1;M.hp-=e.d;M.sh=Math.max(M.sh,7);boom(e.x,line,12,'#ff5a3a',90)}}
+  M.en=M.en.filter(e=>!e.dead);
+  M.sup-=dt;if(M.sup<=0&&M.en.length){M.sup=1.8/(1+M.A/8);const t=M.en.reduce((a,b)=>b.y>a.y?b:a);M.tr.push({x1:Math.random()*W,y1:H-60,x2:t.x,y2:t.y,l:.06,c:'#9fd0ff'});dmg(t.x,t.y,8,1)}
+  if(M.hp<=0)finish(false);else if(M.q===0&&!M.en.length)finish(true)}
+ for(const p of M.fx){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.l-=dt}M.fx=M.fx.filter(p=>p.l>0);
+ for(const t of M.tr)t.l-=dt;M.tr=M.tr.filter(t=>t.l>0);M.sh*=.88;
+ draw(line);mhud();requestAnimationFrame(loop)}
+function mhud(){$('#mhp').style.width=Math.max(0,M.hp)+'%';$('#mleft').textContent=(M.q+M.en.length)+' enemies left';$('#mk').textContent=M.k+' kills';
+ const a=$('#air');a.textContent=M.air>0?'Airstrike '+Math.ceil(M.air)+'s':M.armed?'Tap a target':'Airstrike ready';a.className='btn '+(M.air>0?'':'ready');a.disabled=M.air>0}
+function inf(e){const{x,y}=e;cx.fillStyle='#8c3a2c';cx.fillRect(x-4,y-3,8,10);cx.fillStyle='#3a2c22';cx.beginPath();cx.arc(x,y-5,4.5,0,7);cx.fill();cx.strokeStyle='#1b1410';cx.lineWidth=2;cx.beginPath();cx.moveTo(x+5,y-1);cx.lineTo(x+5,y+11);cx.stroke()}
+function veh(e){const{x,y}=e;cx.fillStyle='#2a201b';cx.fillRect(x-14,y-17,6,34);cx.fillRect(x+8,y-17,6,34);cx.fillStyle='#7a4634';cx.fillRect(x-10,y-15,20,30);cx.fillStyle='#93573f';cx.beginPath();cx.arc(x,y-1,7,0,7);cx.fill();cx.strokeStyle='#2a201b';cx.lineWidth=3;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x,y+22);cx.stroke();hb(e)}
+function heli(e){const{x,y}=e;cx.fillStyle='rgba(0,0,0,.25)';cx.beginPath();cx.ellipse(x+14,y+28,10,5,0,0,7);cx.fill();cx.strokeStyle='#3a2c26';cx.lineWidth=3;cx.beginPath();cx.moveTo(x,y-6);cx.lineTo(x,y-26);cx.stroke();cx.fillStyle='#6b3b30';cx.beginPath();cx.ellipse(x,y,8,13,0,0,7);cx.fill();cx.fillStyle='#bfe0ff';cx.beginPath();cx.arc(x,y+6,4,0,7);cx.fill();const a=e.ph*25;cx.strokeStyle='rgba(30,20,20,.75)';cx.lineWidth=2;cx.beginPath();cx.moveTo(x+Math.cos(a)*21,y+Math.sin(a)*21);cx.lineTo(x-Math.cos(a)*21,y-Math.sin(a)*21);cx.stroke();hb(e)}
+function hb(e){if(e.hp<e.mh){cx.fillStyle='rgba(0,0,0,.6)';cx.fillRect(e.x-12,e.y-26,24,4);cx.fillStyle='#ff6a4a';cx.fillRect(e.x-12,e.y-26,24*e.hp/e.mh,4)}}
+function draw(line){cx.save();cx.translate((Math.random()-.5)*M.sh,(Math.random()-.5)*M.sh);
+ cx.fillStyle='#4a5236';cx.fillRect(-20,-20,W+40,H+40);cx.fillStyle='#545c3d';cx.fillRect(W*.42,-20,W*.16,H+40);
+ cx.fillStyle='#3a412a';for(const[x,y,r]of M.cr){cx.beginPath();cx.ellipse(x,y,r,r*.6,0,0,7);cx.fill()}
+ for(const e of M.en)(e.ty==='inf'?inf:e.ty==='veh'?veh:heli)(e);
+ for(let r=0;r<2;r++)for(let x=-13*r;x<W;x+=26){cx.fillStyle=r?'#a8976c':'#bcab7e';cx.fillRect(x+1,line+r*12,24,11)}
+ cx.fillStyle='#2b3a20';cx.fillRect(0,line+24,W,H);
+ const gx=W/2,gy=H-46,an=Math.atan2(M.ay-gy,M.ax-gx);cx.strokeStyle='#1d2b3d';cx.lineWidth=7;cx.beginPath();cx.moveTo(gx,gy);cx.lineTo(gx+Math.cos(an)*34,gy+Math.sin(an)*34);cx.stroke();
+ cx.fillStyle='#4a90e2';cx.beginPath();cx.arc(gx,gy,16,0,7);cx.fill();cx.fillStyle='#2f5f99';cx.beginPath();cx.arc(gx,gy,8,0,7);cx.fill();
+ for(const t of M.tr){cx.globalAlpha=Math.min(1,t.l*12);cx.strokeStyle=t.c;cx.lineWidth=2.5;cx.beginPath();cx.moveTo(t.x1,t.y1);cx.lineTo(t.x2,t.y2);cx.stroke()}
+ for(const p of M.fx){cx.globalAlpha=Math.min(1,p.l*2);cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,p.r,0,7);cx.fill()}
+ cx.globalAlpha=1;if(M.armed){cx.strokeStyle='#f0c419';cx.lineWidth=2;cx.setLineDash([6,6]);cx.strokeRect(10,70,W-20,line-80);cx.setLineDash([])}
+ cx.restore()}
+function finish(w){M.end=1;const o=M,r=S.r[o.reg];let msg;
+ if(o.mode==='atk'){if(w&&r.o!=='A'){const D=r.p;win(o.reg,o.A,D,1);gain(o.k);msg=`${nm(o.reg)} is yours. ${o.k} kills, +${Math.round(20+D*1.5+o.k)} XP.`}else{lose(o.reg,o.A);msg='The assault was pushed back. Regroup and hit them harder.'}}
+ else{B=B.filter(x=>x!==o.b);if(w){gain(15+o.k);log('You personally held '+nm(o.reg),1);msg=`You held ${nm(o.reg)}. ${o.k} kills, +${15+o.k} XP.`}else{msg=nm(o.reg)+' has fallen.';fall(o.reg,o.D*.5)}}
+ save();$('#mrh').textContent=w?'Victory':'Defeat';$('#mrp').textContent=msg;$('#mres').hidden=false}
+$('#back').onclick=()=>{M=null;ov.hidden=true;paused=false;all()};
+
+if(!S.log.length)log('War has broken out. The Iron Pact is pushing west and you have been handed a small US force.',1);
+all();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+// Headless phone-size smoke test: console errors, 3 simulated minutes without NaN, tap selects a region.
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import { pathToFileURL } from 'node:url';
+const out = process.argv[2] || 'shots';
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+const errs = [];
+p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+p.on('pageerror', e => errs.push(String(e)));
+await p.clock.install();
+await p.goto(pathToFileURL(process.cwd() + '/index.html').href);
+await p.clock.runFor(1000);
+await p.screenshot({ path: `${out}/phone-start.png` });
+const box = await p.locator('#map').boundingBox();
+await p.click('#zhq'); await p.clock.runFor(200);
+await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+await p.clock.runFor(500);
+const sel = await p.evaluate(() => window.__warfront.sel);
+await p.clock.runFor(180000);
+const st = await p.evaluate(() => { const G = window.__warfront; const bad = Object.entries(G.S.r).filter(([k, r]) => !Number.isFinite(r.p)); return { t: G.S.t, f: Math.round(G.S.f), bad, battles: G.B.length, own: Object.values(G.S.r).reduce((a, r) => (a[r.o] = (a[r.o] || 0) + 1, a), {}), log: G.S.log.slice(0, 6).map(l => l.m) }; });
+await p.screenshot({ path: `${out}/phone-3min.png` });
+await p.setViewportSize({ width: 1280, height: 800 });
+await p.clock.runFor(500);
+await p.screenshot({ path: `${out}/desktop.png` });
+console.log(JSON.stringify({ sel, ...st, errs }, null, 1));
+await b.close();
+if (errs.length || st.bad.length) process.exit(1);
