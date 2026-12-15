@@ -7,7 +7,7 @@ import { rrect, poly, disc, oval, lgrad, rgrad, teamCol } from '../kit.js';
 const TAU = Math.PI * 2, SS = 6, MK = 1.55, VK = 1.25; // MK/VK: man / vehicle draw scale // sprite pixels per world unit
 let cv, cx, VW = 390, VH = 844, DPR = 1, rt = 0;
 let tc = null, tx, TS = 2, cacheT = null, dirty = 1, nCr = 0, crowns = [], roofs = [], bio, fogC = null, fogX, fogRef = null, fogT = 0;
-let cSnap = null, WZ = 1, OX = 0, OY = 0; // world transform: canvas px = world * WZ + O
+let cSnap = null, cc = null, CTS = 1.5, WZ = 1, OX = 0, OY = 0; // world transform: canvas px = world * WZ + O
 const SPR = new Map(), mem = new WeakMap();
 const fr = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const hash = (x, y) => fr(Math.floor(x) * 0.137 + Math.floor(y) * 0.731);
@@ -217,10 +217,12 @@ function paintTerrain(T) {
   }
   c.globalAlpha = bio === 'urban' ? 1 : 0.55; c.stroke(); c.globalAlpha = 1;
   // bridges: road cells touching water
+  const brs = T.bridges && T.bridges.length ? new Set(T.bridges.map(q => Math.floor(q.y / CS) * gw + Math.floor(q.x / CS))) : null;
   each(TR.ROAD, (i, j, x, y) => {
     const wl = at(i - 1, j) === TR.WATER, wr = at(i + 1, j) === TR.WATER, wu = at(i, j - 1) === TR.WATER, wdn = at(i, j + 1) === TR.WATER;
     const near = (di, dj) => { for (let k = 1; k <= 3; k++) { const v = at(i + di * k, j + dj * k); if (v === TR.WATER) return 1; if (v !== TR.ROAD) return 0; } return 0; };
-    const vert = near(-1, 0) && near(1, 0), hor = near(0, -1) && near(0, 1); if (!vert && !hor) return;
+    let vert = near(-1, 0) && near(1, 0), hor = near(0, -1) && near(0, 1);
+    if (brs) { if (!brs.has(j * gw + i)) return; if (!vert && !hor) vert = wl || wr || !(wu || wdn); } else if (!vert && !hor) return;
     c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x + 2, y + 3, CS, CS);
     c.fillStyle = bio === 'urban' || bio === 'snow' ? '#8d8a82' : '#7a5e3e'; c.fillRect(x - (vert ? 0 : 0), y, CS, CS);
     c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 0.5; c.beginPath(); for (let k = 2; k < CS; k += 2.5) { if (vert) { c.moveTo(x, y + k); c.lineTo(x + CS, y + k); } else { c.moveTo(x + k, y); c.lineTo(x + k, y + CS); } } c.stroke();
@@ -270,6 +272,10 @@ function paintTerrain(T) {
   // crown shadows baked into the ground (one path -> no double-darkening)
   c.beginPath(); for (const t of crowns) { c.moveTo(t.x + 4 + t.r, t.y + 6); c.arc(t.x + 4, t.y + 6, t.r, 0, TAU); }
   c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
+  // canopy layer: all crowns painted once (forest maps carry ~2000 trees), blitted above units each frame
+  if (!cc) cc = document.createElement('canvas'); CTS = Math.min(1.5, TS); cc.width = Math.ceil(W * CTS); cc.height = Math.ceil(H * CTS);
+  const g = cc.getContext('2d'); g.setTransform(CTS, 0, 0, CTS, 0, 0);
+  for (const t of crowns) { const sp = spr(`c${bio}${t.v}`, 30, 30, q => crownArt(q, 13.5, B, t.v * 1.7 + 0.3), 4), k = t.r / 13.5; g.save(); g.translate(t.x, t.y); g.rotate(t.a); g.drawImage(sp, -15 * k, -15 * k, 30 * k, 30 * k); g.restore(); }
   // map edge vignette
   c.fillStyle = lgrad(c, 0, 0, 0, 60, 'rgba(0,0,0,.35)', 'rgba(0,0,0,0)'); c.fillRect(0, 0, W, 60);
   c.fillStyle = lgrad(c, 0, H - 60, 0, H, 'rgba(0,0,0,0)', 'rgba(0,0,0,.35)'); c.fillRect(0, H - 60, W, 60);
@@ -387,8 +393,7 @@ export function draw(T, dtReal = 0.016) {
   wt();
   for (const r of roofs) { if (r.dead) continue; const b = r.b; if (!vis(b.x + b.w / 2, b.y + b.h / 2, Math.max(b.w, b.h))) continue; const inside = occupied(T, b); cx.globalAlpha = inside ? 0.28 : 1; cx.drawImage(r.s, b.x - 2, b.y - 2, r.s.w, r.s.h); }
   cx.globalAlpha = 1;
-  const B = BIO[bio] || BIO.temperate;
-  for (const c of crowns) if (vis(c.x, c.y, c.r)) { const s = spr(`c${bio}${c.v}`, 30, 30, g => crownArt(g, 13.5, B, c.v * 1.7 + 0.3), 4); put(s, c.x, c.y, c.a, c.r / 13.5, 0.88); }
+  if (crowns.length && ex > sx && ey > sy) { cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 0.9; cx.drawImage(cc, sx * CTS, sy * CTS, (ex - sx) * CTS, (ey - sy) * CTS, (sx - cam.x) * WZ, (sy - cam.y) * WZ, (ex - sx) * WZ, (ey - sy) * WZ); cx.globalAlpha = 1; }
   wt();
   wreckFire(T); smokeField(T); effects(T, z); shells(T, z); fog(T);
   // screen-space overlays
@@ -529,7 +534,8 @@ function fog(T) {
     fogRef = T.vis; fogT = rt; if (fogC.width !== gw) { fogC.width = gw; fogC.height = gh; }
     const img = fogX.createImageData(gw, gh), d = img.data; for (let k = 0; k < gw * gh; k++) { d[k * 4] = 8; d[k * 4 + 1] = 12; d[k * 4 + 2] = 20; d[k * 4 + 3] = T.vis[k] ? 0 : 92; } fogX.putImageData(img, 0, 0);
   }
-  cx.imageSmoothingEnabled = true; cx.drawImage(fogC, 0, 0, gw * CS, gh * CS);
+  const sx = Math.max(0, vx0 / CS), sy = Math.max(0, vy0 / CS), ex = Math.min(gw, vx1 / CS), ey = Math.min(gh, vy1 / CS); if (ex <= sx || ey <= sy) return;
+  cx.imageSmoothingEnabled = true; cx.drawImage(fogC, sx, sy, ex - sx, ey - sy, sx * CS, sy * CS, (ex - sx) * CS, (ey - sy) * CS);
 }
 // ---- objectives ----
 function objectivesGround(T, z) {
