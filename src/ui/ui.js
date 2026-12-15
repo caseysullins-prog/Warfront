@@ -3,6 +3,7 @@ import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, FORT, rank
 import { A, reset, chance, abilityWhy, defb } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
+import { startTac } from '../battle/tac/index.js';
 import { cinematic } from './command.js';
 import { zoomAt, centerOn, cam } from '../map/mapview.js';
 import { art } from './unitart.js';
@@ -49,7 +50,7 @@ function panel() {
     const al = bt.side === 'A', ap = Math.round(bt.atk), dp = Math.round(bt.def ?? r.p), w = Math.round((al ? bt.prog : 1 - bt.prog) * 100);
     h += `<div class="alert">${al ? 'Your assault is under way' : 'Under attack from ' + nm(bt.from)} · ${Math.ceil(bt.t)}s left
       <div class="tug"><i style="width:${w}%"></i></div><div class="tugl"><span>${MODE.p} ${al ? ap : dp}</span><span>${MODE.e} ${al ? dp : ap}</span></div></div>`;
-    if (!al && r.o === 'A') h += `<button class="btn gold blk" data-a="def">Lead the defense yourself</button>`;
+    if (!al && r.o === 'A') h += `<button class="btn gold blk" data-a="def">Command the defense</button><button class="btn blk" data-a="qdef">Quick battle</button>`;
   }
   const mv = G.moves.filter(m => m.to === sel && m.kind !== 'bomber');
   for (const m of mv) h += `<p class="mv">${m.side === 'A' ? (m.kind === 'para' ? 'Paratroopers' : 'Your convoy') + ' (' + Math.round(cpow(m.units)) + ')' : MODE.e + ' column (' + Math.round(m.pw) + ')'} arriving in ${Math.ceil(m.t)}s</p>`;
@@ -70,7 +71,7 @@ function panel() {
         if (src) h += `<div class="row"><button class="btn sm ${G.useSrc ? 'gold' : ''}" data-a="src">${G.useSrc ? 'Using' : 'Add'} ${nm(src)} garrison<small>+${Math.round(S.r[src].p * 0.7)} strength</small></button></div>`;
         const ev = Math.round(r.p * Math.sqrt(defb(sel)) * 1.1), pct = fp + ev ? Math.round(fp / (fp + ev) * 100) : 50, verdict = !fp ? 'Pick troops to see the odds' : o >= 75 ? 'Decisive victory' : o >= 55 ? 'Likely victory' : o >= 40 ? 'Close fight' : o >= 20 ? 'Likely defeat' : 'Crushing defeat';
         h += `<div class="bop" aria-label="Balance of power"><div class="bb"><i style="width:${pct}%"></i><u></u></div><div class="lb"><span><b>${Math.round(fp)}</b> you</span><span class="${o >= 60 ? 'g' : o >= 35 ? 'y' : 'r'}">${verdict}${fp ? ' · ' + o + '%' : ''}</span><span>them <b>${ev}</b></span></div></div>
-        <div class="row two atk"><button class="btn hot" data-a="auto" ${fp ? '' : 'disabled'}>${bt ? 'Send to the fight' : 'Auto-resolve'}</button><button class="btn gold" data-a="lead" ${fp && !bt ? '' : 'disabled'}>Lead the assault</button></div>`;
+        <div class="row two atk"><button class="btn hot" data-a="auto" ${fp ? '' : 'disabled'}>${bt ? 'Send to the fight' : 'Auto-resolve'}</button><button class="btn gold" data-a="lead" ${fp && !bt ? '' : 'disabled'}>Command the assault</button></div><button class="btn blk" data-a="qlead" ${fp && !bt ? '' : 'disabled'}>Quick battle</button>`;
       }
     } else h += `<p class="mute">Deep behind enemy lines. Soften it up with missiles or bombers.</p>`;
     h += `<p class="lab">Support</p><div class="abl">${Object.keys(ABL).filter(t => t !== 'para' || hp <= 2).map(t => { const a = ABL[t], why = abilityWhy(t, sel); return `<button class="btn sm ${t === 'para' ? 'sup2' : ''}" data-a="ab" data-t="${t}" ${why ? 'disabled' : ''}><span>${a.n}<em>$${fm(a.c)}</em></span><small>${why || a.d}</small></button>`; }).join('')}</div>`;
@@ -108,7 +109,7 @@ export function renderUI() { hud(); panel(); base(); orders(); logR(); }
 const queued = [];
 on('mini:close', () => { while (queued.length) { const q = queued.shift(); modal(q[0], q[1]); } });
 export function modal(html, btns) {
-  if (!document.querySelector('#ov').hidden) { queued.push([html, btns]); return null; }
+  if (!document.querySelector('#ov').hidden || document.querySelector('#tac')?.hidden === false) { queued.push([html, btns]); return null; }
   const m = document.createElement('div'); m.className = 'mdl'; m.setAttribute('role', 'dialog');
   m.innerHTML = `<div class="dlg">${html}<div class="row">${btns.map((b, i) => `<button class="btn ${b[2] || ''}" data-i="${i}">${b[0]}</button>`).join('')}</div></div>`;
   m.addEventListener('click', e => { const t = e.target.closest('[data-i]'); if (!t) return; m.remove(); const f = btns[+t.dataset.i][1]; if (f) f(); save(); renderUI(); });
@@ -160,8 +161,8 @@ export function initUI() {
     else if (a === 'fort') A.fortify(sel);
     else if (a === 'ab') A.ability(t.dataset.t, sel);
     else if (a === 'auto') { A.assault(sel, true, G.useSrc ? A.src(sel) : null); G.useSrc = false; }
-    else if (a === 'lead') { const o = A.assault(sel, false, G.useSrc ? A.src(sel) : null); G.useSrc = false; if (o) cinematic(sel, 'atk', () => startMini(o)); }
-    else if (a === 'def') { const b = busy(sel); if (b && b.side === 'E') { const o = { mode: 'def', reg: sel, A: G.S.r[sel].p, D: b.atk, b, comp: G.S.r[sel].comp }; G.paused = true; cinematic(sel, 'def', () => startMini(o)); } }
+    else if (a === 'lead' || a === 'qlead') { const o = A.assault(sel, false, G.useSrc ? A.src(sel) : null); G.useSrc = false; if (o) cinematic(sel, 'atk', () => (a === 'lead' ? startTac : startMini)(o)); }
+    else if (a === 'def' || a === 'qdef') { const b = busy(sel); if (b && b.side === 'E') { const o = { mode: 'def', reg: sel, A: G.S.r[sel].p, D: b.atk, b, comp: G.S.r[sel].comp }; G.paused = true; cinematic(sel, 'def', () => (a === 'def' ? startTac : startMini)(o)); } }
     save(); renderUI();
   });
   $('#orders').addEventListener('click', e => { const t = e.target.closest('[data-a="sup"]'); if (!t || t.disabled) return; A.supply(); save(); renderUI(); });

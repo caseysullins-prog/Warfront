@@ -50,7 +50,7 @@ function mount() {
     ui.sup = k; ui.ret = null; root.classList.add('tgt'); hint();
   });
   $('#tfire').onclick = fire; $('#tcan').onclick = cancel;
-  $('#tstart').onclick = () => { if (!T) return; ui.deploy = false; T.paused = 0; T.sel = []; root.classList.remove('dep'); banner(O.mode === 'atk' ? 'Attack' : 'Hold'); };
+  $('#tstart').onclick = () => { if (!T) return; ui.deploy = false; T.paused = 0; T.sel = []; root.classList.remove('dep'); clamp(); banner(O.mode === 'atk' ? 'Attack' : 'Hold'); };
   $('#tfeed').addEventListener('click', e => { const d = e.target.closest('[data-x]'); if (d) center(+d.dataset.x, +d.dataset.y); });
   $('#tback').onclick = () => { T = null; root.hidden = true; G.paused = false; emit('change'); emit('mini:close'); };
 }
@@ -190,6 +190,19 @@ function tap(x, y) {
 }
 function give(t, x, y, tgt) {
   const ids = T.sel.filter(id => { const s = sqById(T, id); return s && alive(s); }); if (!ids.length) return;
+  if (ids.length > 1 && x !== undefined && !tgt && t !== 'retreat') { // spread a group into a line across the direction of travel
+    const sq = ids.map(id => sqById(T, id)), cx = sq.reduce((v, s) => v + s.x, 0) / sq.length, cy = sq.reduce((v, s) => v + s.y, 0) / sq.length;
+    const d = Math.hypot(x - cx, y - cy) || 1, px = -(y - cy) / d, py = (x - cx) / d, gap = 46;
+    sq.sort((a, b) => (a.x - cx) * px + (a.y - cy) * py - ((b.x - cx) * px + (b.y - cy) * py));
+    let ok = false;
+    sq.forEach((s, i) => {
+      const o = (i - (sq.length - 1) / 2) * gap; let tx = x + px * o, ty = y + py * o;
+      for (let k = 0; k < 6 && !passable(T, tx, ty, !!s.veh); k++) { tx += (x - tx) * 0.35; ty += (y - ty) * 0.35; }
+      if (!passable(T, tx, ty, !!s.veh)) { tx = x; ty = y; }
+      ok = order(T, [s.id], { t, x: tx, y: ty }) || ok;
+    });
+    if (ok) mark(x, y, t); return;
+  }
   if (order(T, ids, { t, x, y, tgt }) && x !== undefined) mark(x, y, t);
 }
 function mark(x, y, k) { ui.mark = { x, y, t: performance.now() }; const e = $('#tmk'); e.className = ''; void e.offsetWidth; e.className = 'go ' + k; }

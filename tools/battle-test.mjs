@@ -86,7 +86,7 @@ for (const k of await p.evaluate(() => Object.keys(window.__warfront.S.r).filter
   await p.clock.runFor(300);
   if (await p.locator('#panel [data-a=all][data-u=inf]').count()) {
     await p.evaluate(() => { for (const u of ['inf', 'tank']) document.querySelector(`#panel [data-a=all][data-u=${u}]`)?.click(); }); await p.clock.runFor(300);
-    if (await p.locator('#panel [data-a=lead]:not([disabled])').count()) { lead = k; await p.evaluate(() => document.querySelector('#panel [data-a=lead]').click()); break; }
+    if (await p.locator('#panel [data-a=qlead]:not([disabled])').count()) { lead = k; await p.evaluate(() => document.querySelector('#panel [data-a=qlead]').click()); break; }
   }
 }
 if (!lead) fail('no enemy region on the front to attack');
