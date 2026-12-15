@@ -5,6 +5,7 @@ import { initFx } from './map/fx.js';
 import { initUI, renderUI } from './ui/ui.js';
 import { initBattle } from './battle/battle.js';
 import { initAudio } from './audio/audio.js';
+import './ui/shell.js';
 
 initMap(document.querySelector('#map'));
 initFx();
