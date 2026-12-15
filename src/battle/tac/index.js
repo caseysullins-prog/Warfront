@@ -120,7 +120,7 @@ function fire() {
 function anchor(w, sx, sy) { const c = screenToWorld(T, sx, sy); T.cam.x += w.x - c.x; T.cam.y += w.y - c.y; }
 function clamp() { // keep the map on screen; y gets extra slack for the HUD bars
   if (!T) return; const a = screenToWorld(T, 0, 0), b = screenToWorld(T, W, H);
-  for (const [k, lim, m] of [['x', T.W, 12], ['y', T.H, (ui && ui.deploy ? 300 : 100) / T.cam.z]]) {
+  for (const [k, lim, m] of [['x', T.W, 12], ['y', T.H, (ui && ui.deploy ? 200 : 100) / T.cam.z]]) {
     const lo = a[k], hi = b[k];
     if (hi - lo >= lim + 2 * m) T.cam[k] += lim / 2 - (lo + hi) / 2;
     else if (lo < -m) T.cam[k] += -m - lo;
