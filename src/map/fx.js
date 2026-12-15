@@ -1,7 +1,7 @@
 // Map action layer: unit tokens on regions, moving convoys/jets/ships, attack arrows,
 // artillery flashes along fronts, explosions. Pure decoration over the simulation state.
 // Reads: G.S.r[k] {o,p,comp?}, G.B [{side,from,to,t,dur,prog?}], G.moves [{side,kind,from,to,t,dur,units}]
-import { G, WORLD, RG, NB, SEA_SET } from '../core/state.js';
+import { G, WORLD, RG, NB, SEA_SET, compOf } from '../core/state.js';
 import { on } from '../core/bus.js';
 import { addLayer, addScreenLayer, seaCurve, toScreen } from './mapview.js';
 
@@ -29,11 +29,7 @@ for (const k in WORLD.regions) {
 const ORDER = ['drone', 'heli', 'arty', 'tank', 'inf'], PW = { inf: 1, tank: 6, arty: 10, heli: 15, drone: 32 };
 function tokens(k) {
   const r = G.S.r[k], n = Math.max(1, Math.min(10, Math.round(r.p / 5)));
-  let comp = r.comp;
-  if (!comp) {
-    const lvl = Math.min(1, (G.S.t || 0) / 1200 + r.p / 150);
-    comp = { inf: 1, tank: 0.4 + lvl, arty: lvl * 0.5, heli: lvl * 0.35, drone: r.o === 'E' ? lvl * 0.2 : 0 };
-  }
+  const comp = compOf(k);
   const tot = ORDER.reduce((s, u) => s + (comp[u] || 0) * PW[u], 0) || 1, list = [];
   for (const u of ORDER) { const c = Math.round((comp[u] || 0) * PW[u] / tot * n); for (let i = 0; i < c && list.length < n; i++) list.push(u); }
   while (list.length < n) list.push('inf');
