@@ -1,6 +1,6 @@
 // "Hold the Line": 3 lanes, a deploy phase before each wave (spend Command Points on units in
 // 6 slots), announced waves that favor lanes, telegraphed mortars, a heavy-tank boss in wave 3.
-import { M, W, H, R, rr, cl, pick, UT, mk, laneX, banner, call, mortar, boom, tracer, sizeBg, paintGround, road, prop, sandbags, craters, cx, bx } from './kit.js';
+import { M, W, H, R, rr, cl, pick, UT, mk, laneX, banner, call, mortar, boom, tracer, sizeBg, paintGround, road, prop, sandbags, craters, crate, disc, poly, lgrad, cx, bx } from './kit.js';
 import { emit } from '../core/bus.js';
 import { MODE } from '../core/state.js';
 
@@ -39,11 +39,19 @@ export const defense = {
     for (let i = 0; i < 6; i++) { const s = M.slots[i] = M.slots[i] || {}; s.x = laneX(i >> 1); s.y = L - (i & 1 ? 42 : 112); if (s.u) { s.u.x = s.x; s.u.y = s.y; } }
     sizeBg(H); const B = M.B; paintGround(B);
     road(laneX(1) - 8, -10, laneX(1) + 8, L + 10, 56, B);
+    craters(8, 10, L - 30);
     for (let i = 0; i < 3; i++) prop('ruin', rr(30, W / 3 - 30), rr(30, L - 170), B);
     for (let i = 0; i < 4; i++) prop(B.veg, rr(W * 2 / 3 + 20, W - 20), rr(20, L - 160), B);
     if (B.alt) for (let i = 0; i < 3; i++) prop(B.alt, R() * W, rr(20, L - 180), B);
-    craters(8, 10, L - 30);
-    bx.fillStyle = B.dirt; bx.fillRect(0, L + 10, W, H); bx.fillStyle = 'rgba(0,0,0,.3)'; bx.fillRect(0, L + 44, W, H); sandbags(L);
+    // lane dividers
+    bx.strokeStyle = 'rgba(236,238,228,.13)'; bx.lineWidth = 1.5; bx.setLineDash([3, 10]);
+    for (const x of [W / 3, W * 2 / 3]) { bx.beginPath(); bx.moveTo(x, 64); bx.lineTo(x, L - 10); bx.stroke(); } bx.setLineDash([]);
+    // your trench: duckboards, ammo crates, sandbag parapet
+    bx.fillStyle = B.dirt; bx.fillRect(0, L + 10, W, H);
+    for (let x = 0, i = 0; x < W; x += 13, i++) { bx.fillStyle = i & 1 ? 'rgba(128,102,64,.32)' : 'rgba(98,78,48,.32)'; bx.fillRect(x, L + 22, 12, 40); }
+    bx.fillStyle = lgrad(bx, 0, L + 10, 0, L + 72, 'rgba(0,0,0,.5)', 'rgba(0,0,0,.08)', 'rgba(0,0,0,.45)'); bx.fillRect(0, L + 10, W, 62); bx.fillStyle = 'rgba(0,0,0,.45)'; bx.fillRect(0, L + 72, W, H);
+    crate(30, L + 40); crate(50, L + 47, 12, 9); crate(W - 36, L + 42); crate(W - 58, L + 48, 11, 8);
+    sandbags(L);
   },
   step(dt) {
     if (M.ph === 'deploy') { if ((M.dt -= dt) <= 0) go(); return; }
@@ -99,13 +107,23 @@ function spawn() {
 }
 function under() {
   const dep = M.ph === 'deploy', pulse = 0.5 + 0.5 * Math.sin(M.time * 6);
-  if (dep) { // threat arrows on the lanes the next wave favors
-    M.th.b.forEach((b, l) => { if (b < 0.3) return; const x = laneX(l); cx.fillStyle = `rgba(224,81,59,${0.35 + pulse * 0.4})`; for (let j = 0; j < 2; j++) { const y = 70 + j * 26; cx.beginPath(); cx.moveTo(x - 18, y); cx.lineTo(x, y + 16); cx.lineTo(x + 18, y); cx.lineTo(x, y + 7); cx.closePath(); cx.fill(); } });
+  if (dep) { // threat: the lanes the next wave favors glow red, chevrons run down them
+    M.th.b.forEach((b, l) => {
+      if (b < 0.3) return; const x = laneX(l), h = M.line * 0.5;
+      cx.fillStyle = lgrad(cx, 0, 0, 0, h, `rgba(224,81,59,${0.2 + pulse * 0.1})`, 'rgba(224,81,59,0)'); cx.fillRect(x - W / 6 + 3, 0, W / 3 - 6, h);
+      for (let j = 0; j < 3; j++) {
+        const k = (M.time * 0.8 + j / 3) % 1, y = 64 + k * 78; cx.globalAlpha = Math.sin(k * Math.PI);
+        cx.fillStyle = '#e0513b'; poly(cx, [x - 18, y, x, y + 16, x + 18, y, x, y + 7]); cx.fill(); cx.strokeStyle = 'rgba(40,8,4,.7)'; cx.lineWidth = 1; cx.stroke();
+      }
+      cx.globalAlpha = 1;
+    });
   }
-  for (const s of M.slots) {
+  for (const s of M.slots) { // empty deploy pads
     if (s.u && !s.u.dead) continue;
-    cx.strokeStyle = dep && M.sel ? `rgba(240,196,25,${0.5 + pulse * 0.5})` : 'rgba(236,238,228,.35)'; cx.lineWidth = 2; cx.setLineDash([6, 5]);
-    cx.beginPath(); cx.arc(s.x, s.y, 24, 0, 7); cx.stroke(); cx.setLineDash([]);
-    if (dep) { cx.fillStyle = 'rgba(236,238,228,.7)'; cx.fillRect(s.x - 7, s.y - 1.5, 14, 3); cx.fillRect(s.x - 1.5, s.y - 7, 3, 14); }
+    const act = dep && M.sel;
+    cx.fillStyle = act ? `rgba(240,196,25,${0.1 + pulse * 0.08})` : 'rgba(10,12,8,.2)'; disc(cx, s.x, s.y, 24); cx.fill();
+    cx.strokeStyle = act ? `rgba(240,196,25,${0.6 + pulse * 0.4})` : dep ? 'rgba(236,238,228,.5)' : 'rgba(236,238,228,.25)'; cx.lineWidth = 2; cx.setLineDash([9, 6.1]); cx.lineDashOffset = act ? -M.time * 22 : 0; cx.stroke(); cx.setLineDash([]);
+    if (act) { const k = (M.time * 0.9) % 1; cx.globalAlpha = 1 - k; cx.lineWidth = 1.5; disc(cx, s.x, s.y, 24 + k * 12); cx.stroke(); cx.globalAlpha = 1; }
+    if (dep) { cx.fillStyle = act ? '#f0c419' : 'rgba(236,238,228,.75)'; cx.fillRect(s.x - 7, s.y - 1.5, 14, 3); cx.fillRect(s.x - 1.5, s.y - 7, 3, 14); }
   }
 }

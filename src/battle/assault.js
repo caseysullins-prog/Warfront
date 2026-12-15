@@ -1,7 +1,7 @@
 // "Breakthrough": push up the field through 3 objectives (trench line, bunker, command post).
 // Send squads up a lane from the staging area (reinforcement meter), capture zones while
 // uncontested, survive counterattacks and beat the clock.
-import { M, W, H, R, rr, cl, pick, UT, mk, laneX, laneOf, banner, call, mortar, sizeBg, paintGround, road, prop, craters, cx, bx } from './kit.js';
+import { M, W, H, R, rr, cl, pick, UT, mk, laneX, laneOf, banner, call, mortar, sizeBg, paintGround, road, prop, craters, bag, crate, disc, poly, rrect, lgrad, teamCol, cx, bx } from './kit.js';
 import { emit } from '../core/bus.js';
 
 const OBJ = [
@@ -36,14 +36,31 @@ export const assault = {
     road(laneX(1) + rr(-20, 20), h + 10, laneX(1) + rr(-20, 20), -10, 46, B);
     for (let i = 0; i < 6 + h / 150; i++) { const x = R() < 0.5 ? rr(10, W * 0.36) : rr(W * 0.64, W - 10); prop(R() < 0.65 ? B.veg : B.alt || 'ruin', x, rr(10, h - 20), B); }
     craters(14, 0, h);
-    // trench line: zigzag ditch with sandbag lip
-    const ty = M.oy[0] + 10; bx.lineJoin = 'round';
-    for (const [c, w, d] of [['#a8976c', 18, -3], ['#2a2418', 12, 0]]) { bx.strokeStyle = c; bx.lineWidth = w; bx.beginPath(); for (let x = -10, i = 0; x < W + 20; x += 34, i++) bx.lineTo(x, ty + d + (i % 2 ? 8 : -8)); bx.stroke(); }
-    // wire before the trench
-    bx.strokeStyle = 'rgba(30,30,26,.8)'; bx.lineWidth = 1.5; for (let x = 10; x < W; x += 22) { const y = ty + 46 + rr(-4, 4); bx.beginPath(); bx.moveTo(x - 6, y - 6); bx.lineTo(x + 6, y + 6); bx.moveTo(x + 6, y - 6); bx.lineTo(x - 6, y + 6); bx.stroke(); }
-    // command post building and mast
-    const px = W * 0.5, py = M.oy[2] - 62; bx.fillStyle = 'rgba(0,0,0,.35)'; bx.fillRect(px - 54, py - 18, 116, 50); bx.fillStyle = '#6b675b'; bx.fillRect(px - 60, py - 24, 116, 48); bx.fillStyle = '#4c493f'; bx.fillRect(px - 52, py - 16, 100, 32);
-    bx.strokeStyle = '#2a2822'; bx.lineWidth = 2; bx.beginPath(); bx.moveTo(px + 40, py - 20); bx.lineTo(px + 40, py - 70); bx.stroke(); bx.beginPath(); bx.arc(px + 40, py - 70, 4, 0, 7); bx.stroke();
+    // trench line: zigzag ditch with duckboards and a sandbag lip on both sides
+    const ty = M.oy[0] + 10; bx.lineJoin = 'round'; bx.lineCap = 'butt';
+    const zig = (c, w, d, dash) => { bx.strokeStyle = c; bx.lineWidth = w; bx.setLineDash(dash || []); bx.beginPath(); for (let x = -10, i = 0; x < W + 40; x += 34, i++) bx.lineTo(x, ty + d + (i % 2 ? 8 : -8)); bx.stroke(); bx.setLineDash([]); };
+    zig('rgba(0,0,0,.32)', 32, 3); zig('#6e5f3e', 26, 0); zig('#17130c', 14, 0); zig('#5a4930', 5, 0, [7, 2]);
+    for (let x = -4; x < W + 8; x += 10.5) {
+      const i = Math.floor((x + 10) / 34), t = (x + 10) / 34 - i, ya = i % 2 ? 8 : -8, y = ty + ya - 2 * ya * t, an = Math.atan2(-2 * ya, 34);
+      bag(bx, x, y - 10.5, 11, 6.4, an, i & 1 ? '#bfae80' : '#a8976c'); bag(bx, x + 4, y + 10.5, 11, 6.4, an, i & 1 ? '#a8976c' : '#b7a678');
+    }
+    // wire before the trench: posts and coils
+    for (let x = 2; x < W; x += 5.5) { const y = ty + 46 + Math.sin(x * 0.11) * 3; bx.strokeStyle = x % 11 < 5.5 ? 'rgba(18,18,15,.75)' : 'rgba(150,150,140,.5)'; bx.lineWidth = 1; bx.beginPath(); bx.ellipse(x, y, 3.6, 5.5, 0.35, 0, 7); bx.stroke(); }
+    for (let x = 14; x < W; x += 44) { const y = ty + 46 + Math.sin(x * 0.11) * 3; bx.fillStyle = 'rgba(0,0,0,.35)'; bx.fillRect(x, y, 7, 3); bx.fillStyle = '#3b3122'; bx.fillRect(x - 1.5, y - 2.5, 3.5, 5); }
+    // bunker line: dragon's teeth
+    for (let x = 12; x < W; x += 21) { const y = M.oy[1] + 44 + (x % 42 < 21 ? 0 : 7); bx.fillStyle = 'rgba(0,0,0,.35)'; bx.fillRect(x - 2, y - 1, 10, 9); bx.fillStyle = '#8c897e'; bx.fillRect(x - 4, y - 4, 8, 8); bx.fillStyle = '#b3b0a4'; bx.fillRect(x - 2.5, y - 2.5, 3.5, 3.5); }
+    // command post: roofed HQ, radio mast, supply crates, sandbag wall
+    const px = W * 0.5, py = M.oy[2] - 62, ec = teamCol('E');
+    bx.fillStyle = 'rgba(0,0,0,.38)'; bx.fillRect(px - 52, py - 14, 116, 50);
+    bx.fillStyle = lgrad(bx, px - 60, py - 24, px + 56, py + 24, '#8a8677', '#615d52'); bx.fillRect(px - 60, py - 24, 116, 48);
+    bx.fillStyle = lgrad(bx, 0, py - 18, 0, py + 18, '#5b6247', '#3d4330'); bx.fillRect(px - 54, py - 18, 104, 36);
+    bx.strokeStyle = 'rgba(0,0,0,.22)'; bx.lineWidth = 1; bx.beginPath(); for (let x = px - 50; x < px + 50; x += 6) { bx.moveTo(x, py - 18); bx.lineTo(x, py + 18); } bx.stroke();
+    bx.strokeStyle = 'rgba(255,255,255,.14)'; bx.beginPath(); bx.moveTo(px - 54, py); bx.lineTo(px + 50, py); bx.stroke(); bx.strokeStyle = 'rgba(0,0,0,.5)'; bx.strokeRect(px - 60, py - 24, 116, 48);
+    bx.fillStyle = ec; bx.fillRect(px - 16, py - 9, 32, 18); bx.strokeStyle = 'rgba(0,0,0,.5)'; bx.strokeRect(px - 16, py - 9, 32, 18); bx.fillStyle = 'rgba(255,255,255,.85)'; bx.font = '700 11px Oswald, sans-serif'; bx.textAlign = 'center'; bx.textBaseline = 'middle'; bx.fillText('HQ', px, py + 1);
+    bx.strokeStyle = 'rgba(0,0,0,.35)'; bx.lineWidth = 3; bx.beginPath(); bx.moveTo(px + 40, py - 20); bx.lineTo(px + 74, py - 44); bx.stroke();
+    bx.strokeStyle = '#23211c'; bx.lineWidth = 2; bx.beginPath(); bx.moveTo(px + 40, py - 20); bx.lineTo(px + 40, py - 70); bx.moveTo(px + 34, py - 58); bx.lineTo(px + 46, py - 58); bx.moveTo(px + 36, py - 64); bx.lineTo(px + 44, py - 64); bx.stroke(); bx.fillStyle = '#d33'; bx.beginPath(); bx.arc(px + 40, py - 71, 2.4, 0, 7); bx.fill();
+    crate(px - 76, py - 6); crate(px - 78, py + 10, 12, 9); crate(px + 74, py + 8);
+    for (let x = px - 62; x < px + 62; x += 12) bag(bx, x + 6, py + 31, 12, 6.5, rr(-0.05, 0.05), (x & 1) ? '#bfae80' : '#a8976c');
   },
   step(dt) {
     M.el += dt; M.tl -= dt; M.met = Math.min(100, M.met + dt * 10);
@@ -104,24 +121,42 @@ function capture() {
   M.camT = camOf(M.obj); for (const u of M.u) if (u.side === 'A' && ground(u)) u.gy = M.oy[M.obj] + rr(-36, 30);
   banner('OBJECTIVE ' + (M.obj + 1) + '/3: ' + OBJ[M.obj].n, OBJ[M.obj].s, 2.4);
 }
+const RGB = { '#4a90e2': '74,144,226', '#e0513b': '224,81,59' };
 function under() {
-  for (let k = 0; k < 3; k++) { // captured objectives fly your flag
-    const y = M.oy[k]; if (k >= M.obj) continue; cx.strokeStyle = '#ddd'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(18, y + 10); cx.lineTo(18, y - 26); cx.stroke(); cx.fillStyle = '#4a90e2'; cx.fillRect(19, y - 26, 20, 12);
+  const tc = teamCol('A'), T = M.time;
+  for (let k = 0; k < M.obj && k < 3; k++) { // captured objectives fly your flag
+    const y = M.oy[k], x = 18; cx.strokeStyle = 'rgba(0,0,0,.3)'; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(x, y + 10); cx.lineTo(x + 22, y + 22); cx.stroke();
+    cx.strokeStyle = '#e4e4da'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, y + 10); cx.lineTo(x, y - 28); cx.stroke();
+    const p = [x + 1, y - 28]; for (let i = 1; i <= 4; i++) p.push(x + 1 + i * 6, y - 28 + Math.sin(T * 5 + i) * 1.6); for (let i = 4; i >= 0; i--) p.push(x + 1 + i * 6, y - 14 + Math.sin(T * 5 + i) * 1.6 * (i ? 1 : 0));
+    cx.fillStyle = tc; poly(cx, p); cx.fill(); cx.strokeStyle = 'rgba(0,0,0,.4)'; cx.lineWidth = 0.8; cx.stroke(); cx.fillStyle = 'rgba(255,255,255,.75)'; cx.fillRect(x + 6, y - 23, 10, 2);
   }
-  if (M.obj < 3) {
-    const y = M.oy[M.obj], col = { CONTESTED: '240,196,25', CAPTURING: '74,144,226', 'ENEMY HELD': '224,81,59' }[M.cst] || '236,238,228';
-    cx.fillStyle = `rgba(${col},.1)`; cx.fillRect(0, y - ZR, W, ZR * 2); cx.strokeStyle = `rgba(${col},.6)`; cx.lineWidth = 2; cx.setLineDash([10, 8]);
-    cx.beginPath(); cx.moveTo(0, y - ZR); cx.lineTo(W, y - ZR); cx.moveTo(0, y + ZR); cx.lineTo(W, y + ZR); cx.stroke(); cx.setLineDash([]);
-    const bw = W - 24, by = y - ZR + 6; cx.fillStyle = 'rgba(10,12,8,.7)'; cx.fillRect(10, by, bw + 4, 28);
-    cx.fillStyle = `rgb(${col})`; cx.fillRect(12, by + 18, bw * M.cap, 8); cx.font = '700 11px Inter,sans-serif'; cx.textBaseline = 'middle';
-    cx.textAlign = 'left'; cx.fillText('OBJ ' + String.fromCharCode(65 + M.obj) + ': ' + OBJ[M.obj].n, 14, by + 9); cx.textAlign = 'right'; cx.fillText(M.cst + ' ' + Math.floor(M.cap * 100) + '%', W - 14, by + 9);
+  if (M.obj < 3) { // capture zone: band, brackets, ring emblem with progress, info plate
+    const y = M.oy[M.obj], col = { CONTESTED: '240,196,25', CAPTURING: RGB[tc], 'ENEMY HELD': RGB[teamCol('E')] }[M.cst] || '236,238,228';
+    cx.fillStyle = lgrad(cx, 0, y - ZR, 0, y + ZR, `rgba(${col},.2)`, `rgba(${col},.05)`, `rgba(${col},.2)`); cx.fillRect(0, y - ZR, W, ZR * 2);
+    cx.strokeStyle = `rgba(${col},.75)`; cx.lineWidth = 2; cx.setLineDash([12, 8]); cx.lineDashOffset = -T * 18;
+    cx.beginPath(); cx.moveTo(0, y - ZR); cx.lineTo(W, y - ZR); cx.moveTo(W, y + ZR); cx.lineTo(0, y + ZR); cx.stroke(); cx.setLineDash([]);
+    const r = 30, cxx = W / 2;
+    for (let i = 0; i < 2; i++) { const k = (T * 0.5 + i / 2) % 1; cx.strokeStyle = `rgba(${col},${(1 - k) * 0.55})`; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(cxx, y, r + k * 44, (r + k * 44) * 0.8, 0, 0, 7); cx.stroke(); }
+    cx.fillStyle = 'rgba(10,12,8,.5)'; disc(cx, cxx, y, r); cx.fill(); cx.strokeStyle = `rgba(${col},.3)`; cx.lineWidth = 5; cx.stroke();
+    cx.strokeStyle = `rgb(${col})`; cx.lineCap = 'round'; cx.beginPath(); cx.arc(cxx, y, r, -Math.PI / 2, -Math.PI / 2 + Math.max(0.001, M.cap) * Math.PI * 2); cx.stroke(); cx.lineCap = 'butt';
+    cx.fillStyle = `rgba(${col},.9)`; cx.font = '700 26px Oswald, Impact, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(String.fromCharCode(65 + M.obj), cxx, y + 2);
+    const bw = W - 24, by = y - ZR + 6; cx.fillStyle = 'rgba(10,12,8,.82)'; rrect(cx, 10, by, bw + 4, 28, 4); cx.fill(); cx.strokeStyle = `rgba(${col},.5)`; cx.lineWidth = 1; cx.stroke();
+    cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fillRect(14, by + 19, bw - 4, 5); cx.fillStyle = `rgb(${col})`; cx.fillRect(14, by + 19, (bw - 4) * M.cap, 5);
+    cx.font = '600 12px Oswald, Impact, sans-serif'; cx.textAlign = 'left'; cx.fillStyle = '#eceee4'; cx.fillText('OBJ ' + String.fromCharCode(65 + M.obj) + ' · ' + OBJ[M.obj].n, 16, by + 10);
+    cx.textAlign = 'right'; cx.fillStyle = `rgb(${col})`; cx.fillText(M.cst + ' ' + Math.floor(M.cap * 100) + '%', W - 16, by + 10);
   }
   // staging strip with three lane pads
-  const sy = M.cam + M.line + 4; cx.fillStyle = 'rgba(20,20,14,.6)'; cx.fillRect(0, sy, W, H);
+  const sy = M.cam + M.line + 4; cx.fillStyle = lgrad(cx, 0, sy, 0, sy + 66, 'rgba(12,14,9,.5)', 'rgba(12,14,9,.82)'); cx.fillRect(0, sy, W, H);
+  cx.fillStyle = 'rgba(240,196,25,.5)'; cx.fillRect(0, sy, W, 1.5);
   for (let l = 0; l < 3; l++) {
     const x = laneX(l), ok = M.pool[M.sel] && M.met >= COST[M.sel];
-    cx.strokeStyle = ok ? 'rgba(74,144,226,.9)' : 'rgba(236,238,228,.3)'; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(x - W / 6 + 6, sy + 6, W / 3 - 12, 56, 8); cx.stroke();
-    cx.fillStyle = ok ? '#9fd0ff' : 'rgba(236,238,228,.4)'; for (let j = 0; j < 2; j++) { const yy = sy + 14 + j * 9; cx.beginPath(); cx.moveTo(x - 12, yy + 8); cx.lineTo(x, yy); cx.lineTo(x + 12, yy + 8); cx.lineTo(x, yy + 4); cx.closePath(); cx.fill(); }
-    if (l !== 1) { cx.font = '600 11px Inter,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('SEND ' + UT[M.sel].n.toUpperCase(), x, sy + 46); }
+    rrect(cx, x - W / 6 + 6, sy + 6, W / 3 - 12, 56, 7); cx.fillStyle = ok ? `rgba(${RGB[tc]},.16)` : 'rgba(236,238,228,.04)'; cx.fill();
+    cx.strokeStyle = ok ? tc : 'rgba(236,238,228,.28)'; cx.lineWidth = ok ? 2 : 1.5; cx.stroke();
+    for (let j = 0; j < 3; j++) { // chevrons run up the pad when you can send
+      const k = ok ? (T * 1.2 + j / 3) % 1 : j / 3, yy = sy + 30 - k * 20; cx.globalAlpha = ok ? Math.sin(k * Math.PI) : 0.35; cx.fillStyle = ok ? '#dcecff' : 'rgba(236,238,228,.6)';
+      poly(cx, [x - 12, yy + 8, x, yy, x + 12, yy + 8, x, yy + 4]); cx.fill();
+    }
+    cx.globalAlpha = 1;
+    if (l !== 1) { cx.fillStyle = ok ? '#eceee4' : 'rgba(236,238,228,.4)'; cx.font = '600 11px Oswald, Impact, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('SEND ' + UT[M.sel].n.toUpperCase(), x, sy + 50); }
   }
 }
