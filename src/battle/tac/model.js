@@ -81,3 +81,6 @@ export const sqById = (T, id) => T.sq.find(s => s.id === id);
 export const cell = (T, x, y) => { const i = Math.floor(x / CS), j = Math.floor(y / CS); return i < 0 || j < 0 || i >= T.gw || j >= T.gh ? -1 : j * T.gw + i; };
 export const terr = (T, x, y) => { const k = cell(T, x, y); return k < 0 ? TR.WATER : T.c[k]; };
 export const rnd = seed => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296); // seeded RNG for map gen
+/* sim additions (sim agent): Squad.seenE/lxE/lyE = E-side spotting of A squads (AI reads these); man.dt = time of death (bodies stay, fade by age);
+   n0 = starting men; fx k 'plane' (x,y -> x2,y2 flight line, progress = 1 - life/l0); sim ages fx/msgs life each tick (render should not decrement);
+   underscore fields on T/squads (_K, _t, _vis, ...) are sim scratch. T.c cells may turn into CRATER under shellfire. */
