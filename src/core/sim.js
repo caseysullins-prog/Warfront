@@ -1,6 +1,6 @@
 // Simulation: economy, attrition battles, enemy + allied AI, travel, abilities, orders. No DOM here.
 import { G, U, UK, BL, ABL, RANKS, NB, HQ, CAPITAL, ZERO, FORT, INC, fresh, save, rank, upw, inc, nm, cpow, odds, busy, cnt,
-  scale, addc, sync, hit, mix, travel, front, hops, fm } from './state.js';
+  scale, addc, sync, hit, mix, travel, front, hops, fm, MODE } from './state.js';
 import { emit } from './bus.js';
 
 // ---- tuning (tools/balance.mjs runs whole campaigns to pick these) ----
@@ -23,7 +23,7 @@ export function gain(x) { const r0 = rank(); G.S.xp += x; const r1 = rank(); if 
 const R = (a, b) => a + Math.random() * (b - a);
 const clone = c => addc(ZERO(), c);
 const DB = { A: 1.25, E: 1.15, N: 1.25 };
-const CORE = new Set(['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng']);
+// The enemy's industrial core (fast reinforcement) comes from the game mode: MODE.coreSet.
 // Strength an enemy region keeps home (the capital keeps a big guard).
 const keep = k => k === CAPITAL ? 40 + G.S.t / 6 : 4;
 
@@ -44,14 +44,14 @@ function capture(k, comp, d0, how) {
 }
 export function fall(k, p) {
   const r = G.S.r[k], was = r.o; r.o = 'E'; r.p = Math.max(3, p); delete r.comp; r.fort = 0;
-  if (was === 'A') { log(nm(k) + ' fell to the Iron Pact', 1); toast(nm(k) + ' has fallen!'); } else log('The Iron Pact seized ' + nm(k), 1);
+  if (was === 'A') { log(nm(k) + ' fell to the ' + MODE.e, 1); toast(nm(k) + ' has fallen!'); } else log('The ' + MODE.e + ' seized ' + nm(k), 1);
   emit('fall', k);
   if (k === HQ) end(false);
 }
 export function end(w) { if (w) G.S.won = 1; else G.over = true; save(); emit('end', w); }
 export function reset() {
   G.S = fresh(); G.B = []; G.moves = []; G.sel = null; G.force = ZERO(); G.over = false;
-  fillOrders(); log('War has broken out. The Iron Pact is pushing west and you have been handed a US command.', 1); save(); emit('change');
+  fillOrders(); log(MODE.intro, 1); save(); emit('change');
 }
 
 // ---- battles: continuous attrition ----
@@ -109,14 +109,14 @@ function arrive(m) {
   if (m.kind === 'bomber') {
     if (r.o !== 'A') return;
     const dmg = Math.max(1, r.p * T.raid * (1 - Math.min(0.75, 0.25 * S.b.aa))); hit(r, dmg);
-    log(`Iron Pact bombers raided ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? ', AA fire cut the damage' : ''}`, 1); emit('raid', { k: m.to }); return;
+    log(`${MODE.e} bombers raided ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? ', AA fire cut the damage' : ''}`, 1); emit('raid', { k: m.to }); return;
   }
   if (r.o === 'E') { r.p += m.pw; return; }
   if (m.kind === 'reinf') { const s = S.r[m.from]; if (s.o === 'E') s.p += m.pw; return; }
   const b = G.B.find(x => x.to === m.to && x.side === 'E');
   if (b) { b.atk += m.pw; b.t = Math.max(b.t, 8); return; }
   battle('E', m.from, m.to, m.pw);
-  if (r.o === 'A') { log(`Iron Pact attacking ${nm(m.to)} with ${Math.round(m.pw)} strength`, 1); toast(nm(m.to) + ' is under attack!'); }
+  if (r.o === 'A') { log(`${MODE.e} attacking ${nm(m.to)} with ${Math.round(m.pw)} strength`, 1); toast(nm(m.to) + ' is under attack!'); }
 }
 
 // ---- Iron Pact AI ----
@@ -136,7 +136,7 @@ function eOffensive() {
   if (!best || bs < T.eOdds) return;
   const [k, n] = best, src = S.r[k], pw = (src.p - keep(k)) * 0.7; src.p -= pw;
   send('E', 'convoy', k, n, mix(pw), { pw });
-  if (S.r[n].o === 'A') log(`Iron Pact forces massing toward ${nm(n)}`, 1);
+  if (S.r[n].o === 'A') log(`${MODE.e} forces massing toward ${nm(n)}`, 1);
 }
 // Rear regions stream reinforcements toward the front.
 function eReinforce() {
@@ -180,7 +180,7 @@ export function abilityWhy(type, k) {
   if (rank() < a.r) return 'Needs ' + RANKS[a.r];
   if (S.cd[type] > 0) return 'Ready in ' + Math.ceil(S.cd[type]) + 's';
   if (S.f < a.c) return 'Needs $' + a.c;
-  if (r.o !== 'E') return 'Target an Iron Pact region';
+  if (r.o !== 'E') return 'Target an enemy region';
   if (type === 'para' && hops(k) > 2) return 'Too far behind the front';
   if (type === 'para' && !cpow(G.force)) return 'Pick troops first';
   return '';
@@ -221,7 +221,7 @@ export function tick(dt) {
 
   for (const k in S.r) {
     const r = S.r[k];
-    if (r.o === 'E') r.p = Math.min(T.eCap * (k === CAPITAL ? 2.5 : 1), r.p + dt * T.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : CORE
+    if (r.o === 'E') r.p = Math.min(T.eCap * (k === CAPITAL ? 2.5 : 1), r.p + dt * T.eProd * MODE.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : MODE.coreSet
 .has(k) ? 1 : 0.5) * ramp);
     else if (r.o === 'N') { if (r.p < 25) r.p += dt * 0.02; }
     else if (r.o === 'A') { if (!r.comp) r.comp = { ...ZERO(), inf: r.p }; const h = k === HQ ? 2 : 1; if (r.p < T.milCap * h && !busy(k)) r.comp.inf += dt * T.mil * h; sync(r); }
@@ -276,7 +276,7 @@ export const A = {
   secureCost: k => Math.round(300 + G.S.r[k].p * 40),
   secure(k) {
     const r = G.S.r[k], c = A.secureCost(k); if (G.S.f < c || r.o !== 'N' || !front(k) || busy(k)) return;
-    G.S.f -= c; r.o = 'A'; r.comp = { ...ZERO(), inf: 4 }; sync(r); gain(15); log(nm(k) + ' joined the Allies'); toast(nm(k) + ' secured'); emit('capture', k); prog('sec', 1); return true;
+    G.S.f -= c; r.o = 'A'; r.comp = { ...ZERO(), inf: 4 }; sync(r); gain(15); log(nm(k) + ' joined ' + MODE.pp); toast(nm(k) + ' secured'); emit('capture', k); prog('sec', 1); return true;
   },
   // Strongest allied neighbor of k (its garrison can join an assault).
   src(k) { let b = null; for (const n of NB[k]) { const r = G.S.r[n]; if (r.o === 'A' && r.p >= 3 && (!b || r.p > G.S.r[b].p)) b = n; } return b; },

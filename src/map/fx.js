@@ -1,7 +1,7 @@
 // Map action layer: unit tokens on regions, moving convoys/jets/ships, attack arrows,
 // artillery flashes along fronts, explosions. Pure decoration over the simulation state.
 // Reads: G.S.r[k] {o,p,comp?}, G.B [{side,from,to,t,dur,prog?}], G.moves [{side,kind,from,to,t,dur,units}]
-import { G, WORLD, RG, NB, SEA_SET, compOf } from '../core/state.js';
+import { G, WORLD, RG, NB, SEA_SET, HQ, compOf } from '../core/state.js';
 import { on } from '../core/bus.js';
 import { addLayer, addScreenLayer, seaCurve, toScreen } from './mapview.js';
 
@@ -200,7 +200,7 @@ export function initFx() {
   });
   on('capture', k => { const [, x, y] = RG[k]; for (let i = 0; i < 6; i++) boom(x + rnd(-20, 20), y + rnd(-15, 15), rnd(0.8, 1.4), '120,190,255'); });
   on('fall', k => { const [, x, y] = RG[k]; for (let i = 0; i < 6; i++) boom(x + rnd(-20, 20), y + rnd(-15, 15), rnd(0.8, 1.4)); });
-  on('ability', e => { if (!e || !RG[e.k]) return; const src = NB[e.k].find(n => G.S.r[n].o === 'A') || 'use'; spawnJet('A', src, e.k, 'strike'); if (e.type !== 'airstrike') spawnJet('A', src, e.k, 'strike'); });
+  on('ability', e => { if (!e || !RG[e.k]) return; const src = NB[e.k].find(n => G.S.r[n].o === 'A') || HQ; spawnJet('A', src, e.k, 'strike'); if (e.type !== 'airstrike') spawnJet('A', src, e.k, 'strike'); });
   on('raid', e => { const k = e && e.k; if (!RG[k]) return; const src = NB[k].find(n => G.S.r[n].o === 'E'); if (src) spawnJet('E', src, k, 'strike'); });
 }
 const qp = c => s => [(1 - s) ** 2 * c[0] + 2 * (1 - s) * s * c[2] + s * s * c[4], (1 - s) ** 2 * c[1] + 2 * (1 - s) * s * c[3] + s * s * c[5]];

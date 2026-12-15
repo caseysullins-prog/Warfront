@@ -1,5 +1,5 @@
 // DOM UI: HUD, region panel, base, recruit, orders, war log, toasts and in-page dialogs.
-import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, FORT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO } from '../core/state.js';
+import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, FORT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO } from '../core/state.js';
 import { A, reset, chance, abilityWhy, defb } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
@@ -43,18 +43,18 @@ function picker(sel) {
 
 function panel() {
   const P = $('#panel'), S = G.S, sel = G.sel;
-  if (!sel) { set(P, '<h2>Command</h2><p class="mute">The Iron Pact is pushing west from Moscow. Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Capture Moscow to win. Drag to pan, pinch or scroll to zoom.</p>'); return; }
-  const r = S.r[sel], bt = busy(sel), own = { A: 'Allied', E: 'Iron Pact', N: 'Neutral' }[r.o];
+  if (!sel) { set(P, '<h2>Command</h2><p class="mute">${MODE.blurb} Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Capture Moscow to win. Drag to pan, pinch or scroll to zoom.</p>'); return; }
+  const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: MODE.e, N: 'Neutral' }[r.o];
   let h = `<div class="ph"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}">${own}</span>${r.fort ? ` <span class="tag A">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
   if (r.comp) h += `<div class="chips">${chips(r.comp)}</div>`;
   if (bt) {
     const al = bt.side === 'A', ap = Math.round(bt.atk), dp = Math.round(bt.def ?? r.p), w = Math.round((al ? bt.prog : 1 - bt.prog) * 100);
     h += `<div class="alert">${al ? 'Your assault is under way' : 'Under attack from ' + nm(bt.from)} · ${Math.ceil(bt.t)}s left
-      <div class="tug"><i style="width:${w}%"></i></div><div class="tugl"><span>Allied ${al ? ap : dp}</span><span>Iron Pact ${al ? dp : ap}</span></div></div>`;
+      <div class="tug"><i style="width:${w}%"></i></div><div class="tugl"><span>${MODE.p} ${al ? ap : dp}</span><span>${MODE.e} ${al ? dp : ap}</span></div></div>`;
     if (!al && r.o === 'A') h += `<button class="btn hot" data-a="def">Lead the defense yourself</button>`;
   }
   const mv = G.moves.filter(m => m.to === sel && m.kind !== 'bomber');
-  for (const m of mv) h += `<p class="mv">${m.side === 'A' ? (m.kind === 'para' ? 'Paratroopers' : 'Your convoy') + ' (' + Math.round(cpow(m.units)) + ')' : 'Iron Pact column (' + Math.round(m.pw) + ')'} arriving in ${Math.ceil(m.t)}s</p>`;
+  for (const m of mv) h += `<p class="mv">${m.side === 'A' ? (m.kind === 'para' ? 'Paratroopers' : 'Your convoy') + ' (' + Math.round(cpow(m.units)) + ')' : MODE.e + ' column (' + Math.round(m.pw) + ')'} arriving in ${Math.ceil(m.t)}s</p>`;
   if (r.o === 'A') {
     const any = UK.filter(k => fl(S.res[k]) > 0 && upw(k)), far = sel !== HQ;
     h += any.length ? `<p class="lab">Send reserves here${far ? ' (they travel from HQ)' : ''}</p><div class="row">${any.map(k => `<button class="btn sm" data-a="dep" data-u="${k}" data-n="1">+1 ${SHORT[k]}<small>${fl(S.res[k])} ready</small></button>${S.res[k] >= 5 ? `<button class="btn sm" data-a="dep" data-u="${k}" data-n="5">+5</button>` : ''}`).join('')}<button class="btn sm" data-a="depall">Send all</button></div>` : `<p class="mute">No troops in reserve. Recruit some below.</p>`;
@@ -62,7 +62,7 @@ function panel() {
     h += l < FORT.length ? `<div class="row"><button class="btn sm" data-a="fort" ${S.f < FORT[l] ? 'disabled' : ''}>Fortify to level ${l + 1} $${fm(FORT[l])}<small>+30% defense</small></button></div>` : '<p class="mute">Fully fortified.</p>';
   } else if (r.o === 'N') {
     if (!front(sel)) h += `<p class="mute">Not on your front line. Take a neighboring region first.</p>`;
-    else { const c = A.secureCost(sel); h += `<p class="mute">Neutral country. Secure it with aid and a small peacekeeping force before the Iron Pact grabs it.</p><div class="row"><button class="btn" data-a="sec" ${S.f < c || bt ? 'disabled' : ''}>Secure for $${fm(c)}</button></div>`; }
+    else { const c = A.secureCost(sel); h += `<p class="mute">Neutral country. Secure it with aid and a small peacekeeping force before the ${MODE.e} grabs it.</p><div class="row"><button class="btn" data-a="sec" ${S.f < c || bt ? 'disabled' : ''}>Secure for $${fm(c)}</button></div>`; }
   } else {
     const fr = front(sel), hp = hops(sel), src = fr && A.src(sel);
     if (fr || hp <= 2) {
@@ -143,10 +143,10 @@ export function initUI() {
     G.force = ZERO(); G.useSrc = false; renderUI();
     const P = $('#panel'), t = P.getBoundingClientRect().top; if (t > innerHeight - 80) P.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  const lost = () => { $('#eh').textContent = 'HQ lost'; $('#ep').textContent = 'The Iron Pact took the US East Coast. Regroup and start a new campaign.'; $('#end').hidden = false; };
+  const lost = () => { $('#eh').textContent = 'HQ lost'; $('#ep').textContent = `The ${MODE.e} took ${nm(HQ)}. Regroup and start a new campaign.`; $('#end').hidden = false; };
   on('end', w => {
     if (!w) return lost();
-    modal(`<h2>Victory</h2><p>Moscow has fallen and the Iron Pact is broken. You won the war as ${RANKS[rank()]}.</p>`,
+    modal(`<h2>Victory</h2><p>${nm(CAPITAL)} has fallen and the ${MODE.e} is broken. You won the war as ${RANKS[rank()]}.</p>`,
       [['Keep playing', null, 'gold'], ['New campaign', () => { reset(); }]]);
   });
   if (G.S.r[HQ].o !== 'A') { G.over = true; lost(); }
@@ -184,5 +184,5 @@ export function initUI() {
   const mid = () => { const r = $('#map').getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
   $('#zin').onclick = () => zoomAt(...mid(), 1.5);
   $('#zout').onclick = () => zoomAt(...mid(), 1 / 1.5);
-  $('#zhq').onclick = () => centerOn('use', Math.max(cam.z, 1.2));
+  $('#zhq').onclick = () => centerOn(HQ, Math.max(cam.z, 1.2));
 }

@@ -1,6 +1,6 @@
 // Canvas world map: real region shapes, pan / pinch / wheel zoom, tap to select,
 // animated front lines, strength badges, names by zoom. Effects modules add layers via addLayer().
-import { G, WORLD, RG, ED, SEA_SET, HQ, CAPITAL, busy } from '../core/state.js';
+import { G, WORLD, RG, ED, SEA_SET, HQ, CAPITAL, MODE, busy } from '../core/state.js';
 import { emit } from '../core/bus.js';
 
 const W = WORLD.w, H = WORLD.h;
@@ -77,7 +77,7 @@ function resize() {
   const r = wrap.getBoundingClientRect(), cxw = cam.x + cw / cam.z / 2, cyw = cam.y + ch / cam.z / 2, first = !cw;
   cw = r.width; ch = r.height; dpr = Math.min(2.5, devicePixelRatio || 1);
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-  if (first) fitKeys(['usw', 'use', 'uk', 'mos', 'tur', 'sca']);
+  if (first) fitKeys(MODE.view);
   else { clamp(); cam.x = cxw - cw / cam.z / 2; cam.y = cyw - ch / cam.z / 2; clamp(); }
 }
 

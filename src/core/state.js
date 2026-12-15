@@ -42,7 +42,7 @@ export const FORT = [600, 1500, 3500]; // fortify cost per level, +30% defense e
 // Regions: key -> [name, labelX, labelY] in world units (map is WORLD.w x WORLD.h)
 export const RG = {};
 for (const k in WORLD.regions) { const r = WORLD.regions[k]; RG[k] = [r.n, r.lx, r.ly]; }
-export const HQ = 'use', CAPITAL = 'mos';
+export let HQ = 'use', CAPITAL = 'mos';
 export const ED = [...WORLD.land, ...WORLD.sea];
 export const SEA_SET = new Set(WORLD.sea.map(([a, b]) => a + '|' + b));
 export const NB = {};
@@ -50,26 +50,56 @@ for (const k in RG) NB[k] = [];
 for (const [a, b] of ED) { if (!NB[a].includes(b)) NB[a].push(b); if (!NB[b].includes(a)) NB[b].push(a); }
 export const TOTAL = Object.keys(RG).length;
 
-// Starting map (HANDOFF step 3). [owner, strength]; others neutral.
+// Starting maps. [owner, strength]; others neutral. 'A' is always the player, 'E' the enemy AI.
+const BIG_NEUTRALS = { chn: ['N', 70], chs: ['N', 45], ind: ['N', 60], tur: ['N', 35], bra: ['N', 35] };
+const START_PACT = {
+  mos: ['A', 40], vol: ['A', 22], sib: ['A', 16], rfe: ['A', 14], kaz: ['A', 16], mng: ['A', 12],
+  use: ['E', 60], usm: ['E', 20], tex: ['E', 18], usw: ['E', 18], ala: ['E', 10], cnw: ['E', 10], cne: ['E', 12],
+  uk: ['E', 18], fra: ['E', 18], ibe: ['E', 12], ger: ['E', 22], ita: ['E', 14], sca: ['E', 16], jpn: ['E', 16], aus: ['E', 10], ...BIG_NEUTRALS,
+};
 export const START = {
   use: ['A', 20], usm: ['A', 8], tex: ['A', 8], usw: ['A', 8], ala: ['A', 8], cnw: ['A', 6], cne: ['A', 6],
   uk: ['A', 10], fra: ['A', 10], ibe: ['A', 7], ger: ['A', 12], ita: ['A', 8], sca: ['A', 12], jpn: ['A', 10], aus: ['A', 6],
   mos: ['E', 60], vol: ['E', 30], sib: ['E', 22], rfe: ['E', 22], kaz: ['E', 25], mng: ['E', 18],
   chn: ['N', 70], chs: ['N', 45], ind: ['N', 60], tur: ['N', 35], bra: ['N', 35],
 };
+
+// ---- game modes: same engine, different side, map, names and save ----
+export const MODES = {
+  liberty: { id: 'liberty', n: 'Operation Liberty', side: 'USA', p: 'Allied', pp: 'the Allies', e: 'Iron Pact', hq: 'use', cap: 'mos', key: 'warfront3', start: START,
+    core: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], view: ['usw', 'use', 'uk', 'mos', 'tur', 'sca'], eProd: 1,
+    blurb: 'Lead the US-led Allies against the Iron Pact. Capture Moscow to win.',
+    intro: 'War has broken out. The Iron Pact is pushing west and you have been handed a US command.',
+    ranks: RANKS.slice(), ab: AB.slice(), units: { inf: 'Infantry squad', tank: 'M1 Abrams', arty: 'HIMARS', heli: 'AH-64 Apache', drone: 'MQ-9 Reaper' }, b2: 'B-2 strike' },
+  pact: { id: 'pact', n: 'Operation Iron Tide', side: 'Iron Pact', p: 'Iron Pact', pp: 'the Iron Pact', e: 'Atlantic Coalition', hq: 'mos', cap: 'use', key: 'warfront3-pact', start: START_PACT,
+    core: ['use', 'usm', 'tex', 'usw', 'cne', 'uk'], view: ['ger', 'mos', 'kaz', 'tur', 'sca', 'ukr'], eProd: 0.55,
+    blurb: 'Command the Iron Pact from Moscow and break the Atlantic Coalition. Capture the US East Coast to win.',
+    intro: 'The Atlantic Coalition has mobilized on every front. You command the Iron Pact from Moscow.',
+    ranks: ['Junior Lieutenant', 'Lieutenant', 'Senior Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel', 'Major General', 'Lieutenant General', 'Colonel General'],
+    ab: ['JLT', 'LT', 'SLT', 'CPT', 'MAJ', 'LTC', 'COL', 'MG', 'LTG', 'CG'],
+    units: { inf: 'Motor rifle squad', tank: 'Heavy battle tank', arty: 'Rocket artillery', heli: 'Attack helicopter', drone: 'Strike drone' }, b2: 'Strategic bombers' },
+};
+export let MODE = MODES.liberty;
+function applyMode(id) {
+  MODE = MODES[id] || MODES.liberty; HQ = MODE.hq; CAPITAL = MODE.cap; KEY = MODE.key; MODE.coreSet = new Set(MODE.core);
+  RANKS.splice(0, 10, ...MODE.ranks); AB.splice(0, 10, ...MODE.ab);
+  for (const u in MODE.units) U[u].n = MODE.units[u]; ABL.b2.n = MODE.b2;
+}
 export const ZERO = () => ({ inf: 0, tank: 0, arty: 0, heli: 0, drone: 0 });
 
 export function fresh() {
   const r = {};
   for (const k in RG) {
-    const s = START[k]; r[k] = { o: s ? s[0] : 'N', p: s ? s[1] : 14 + Math.round(Math.random() * 10) };
+    const s = MODE.start[k]; r[k] = { o: s ? s[0] : 'N', p: s ? s[1] : 14 + Math.round(Math.random() * 10) };
     if (r[k].o === 'A') r[k].comp = { ...ZERO(), inf: r[k].p };
   }
-  return { v: 3, f: 800, xp: 0, t: 0, nx: 40, na: 12, nr: 150, ne: 8, b: { hq: 1, barracks: 1, motor: 0, aa: 0, arty: 0, air: 0, drone: 0 },
+  return { v: 3, mode: MODE.id, f: 800, xp: 0, t: 0, nx: 40, na: 12, nr: 150, ne: 8, b: { hq: 1, barracks: 1, motor: 0, aa: 0, arty: 0, air: 0, drone: 0 },
     res: { ...ZERO(), inf: 10 }, r, log: [], cd: { air: 0, para: 0, missile: 0, b2: 0 }, ord: [], sup: 180, won: 0, ts: Date.now() };
 }
 
-const KEY = 'warfront3';
+let KEY = 'warfront3';
+const MODE_KEY = 'warfront-mode';
+try { applyMode(localStorage.getItem(MODE_KEY) || 'liberty'); } catch (e) { applyMode('liberty'); }
 function load(key = KEY) {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(key)); } catch (e) { /* storage blocked */ }
@@ -85,6 +115,13 @@ export const save = () => { try { G.S.ts = Date.now(); localStorage.setItem(KEY,
 const L0 = load();
 export const G = { S: L0 || fresh(), B: (L0 && L0.bt) || [], moves: (L0 && L0.mv) || [], sel: null, force: ZERO(), paused: false, over: false, away: false };
 delete G.S.bt; delete G.S.mv;
+// Switch game mode: loads that mode's autosave (or a fresh campaign). Callers emit 'change'.
+export function setMode(id) {
+  if (MODE.id !== id) save();
+  applyMode(id); try { localStorage.setItem(MODE_KEY, MODE.id); } catch (e) { /* ignore */ }
+  const s = load(); G.S = s || fresh(); G.B = (s && s.bt) || []; G.moves = (s && s.mv) || []; delete G.S.bt; delete G.S.mv;
+  G.sel = null; G.force = ZERO(); G.over = false; return !!s;
+}
 
 // ---- save slots (the autosave above is the running game; slots are manual snapshots) ----
 const SLOT = n => KEY + '-slot' + n;
