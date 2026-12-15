@@ -1,7 +1,6 @@
 // App shell: title screen, bottom sheet tabs (side panel on desktop), news ticker, sound toggle.
 // Self-initializes on import. Panel contents are rendered by ui.js into the same element ids.
 import { G } from '../core/state.js';
-import { reset } from '../core/sim.js';
 import { on } from '../core/bus.js';
 import { isMuted, setMuted } from '../audio/audio.js';
 
@@ -45,10 +44,5 @@ const showSnd = () => { snd.classList.toggle('off', isMuted()); snd.setAttribute
 snd.onclick = () => { setMuted(!isMuted()); showSnd(); };
 showSnd();
 
-// ---- title screen: the world waits until you press Start ----
-const title = $('#title'), saved = G.S.t > 1;
+// ---- title screen: the world waits until you press Start (main menu lives in mainmenu.js) ----
 G.paused = true;
-if (saved) { $('#tgo').textContent = 'Continue'; $('#tnew').hidden = false; }
-const go = () => { title.hidden = true; G.paused = false; };
-$('#tgo').onclick = go;
-$('#tnew').onclick = () => { reset(); go(); };

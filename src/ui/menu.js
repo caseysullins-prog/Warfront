@@ -50,13 +50,6 @@ menu.addEventListener('click', e => {
   else if (a === 'load') { if (loadSlot(n)) { emit('change'); $('#end') && ($('#end').hidden = true); closeMenu(false); emit('toast', `Loaded slot ${n}`); } else { msg = 'That save could not be read.'; render(); } }
   else if (a === 'new') { if (confirmNew) { reset(); closeMenu(false); } else { confirmNew = 1; render(); setTimeout(() => { if (confirmNew) { confirmNew = 0; if (!menu.hidden) render(); } }, 3000); } }
 });
-addEventListener('keydown', e => { if ((e.key === 'Escape' || e.key === 'p') && !e.target.closest('input,textarea')) { if (menu.hidden && $('#ov').hidden) openMenu(); else if (!menu.hidden) closeMenu(false); } });
+addEventListener('keydown', e => { if ((e.key === 'Escape' || e.key === 'p') && !e.target.closest('input,textarea')) { if (menu.hidden && $('#ov').hidden && $('#title').hidden) openMenu(); else if (!menu.hidden) closeMenu(false); } });
 
-// Title screen gets a Load game button when any slot has a save.
-const tgo = $('#tgo');
-if (tgo && [1, 2, 3].some(n => slotInfo(n))) {
-  const lb = document.createElement('button'); lb.className = 'btn ghost'; lb.textContent = 'Load game';
-  lb.onclick = () => { $('#title').hidden = true; G.paused = false; openMenu('Pick a save to load.'); };
-  tgo.parentElement.appendChild(lb);
-}
 on('end', () => { tag.hidden = true; });

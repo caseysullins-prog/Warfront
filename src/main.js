@@ -8,6 +8,7 @@ import { initAudio } from './audio/audio.js';
 import './ui/shell.js';
 import './ui/command.js';
 import './ui/menu.js';
+import './ui/mainmenu.js';
 
 initMap(document.querySelector('#map'));
 initFx();
