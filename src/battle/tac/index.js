@@ -74,9 +74,9 @@ function fit() { W = innerWidth; H = innerHeight; resizeRender(W, H, Math.min(2,
 // ---------- loop ----------
 function frame(now) {
   const real = Math.min(0.1, Math.max(0, (now - ui.last) / 1000)); ui.last = now;
-  if (!ui.deploy && (!T.paused || T.end)) {
-    let sd = real * (T.speed || 1) * (T.end ? 0.3 : 1); // slow-mo beat after the end
-    while (sd > 1e-6) { const d = Math.min(sd, 0.1); if (!T.end) { aiStep(T, d, 'E'); if (T.autoA) aiStep(T, d, 'A'); } step(T, d); sd -= d; }
+  if (!ui.deploy && (!T.paused || T.end)) { // sim applies T.speed itself; the AI gets the scaled time
+    if (!T.end) { const ad = real * (T.speed || 1); aiStep(T, ad, 'E'); if (T.autoA) aiStep(T, ad, 'A'); }
+    step(T, T.end ? real * 0.3 : real); // slow-mo beat after the end
   }
   if (T.end && !ui.done) finish();
   if (ui.endT > 0 && (ui.endT -= real) <= 0) showReport(ui.res);
@@ -108,13 +108,12 @@ function overlay(now) {
 function box(el, z) { const p = worldToScreen(T, z.x, z.y), q = worldToScreen(T, z.x + z.w, z.y + z.h); Object.assign(el.style, { left: p.x + 'px', top: p.y + 'px', width: q.x - p.x + 'px', height: q.y - p.y + 'px' }); }
 function banner(t, c = '') { const b = $('#tban'); b.textContent = t; b.className = ''; void b.offsetWidth; b.className = 'go ' + c; }
 function note(t) { T.msgs.push({ t, side: 'N', life: 3 }); }
-function hint() { $('#thtx').textContent = ui.ret ? 'Drag or tap to adjust' : 'Tap the target'; $('#tfire').disabled = !ui.ret; $('#tfire').textContent = ui.sup === 'smoke' ? 'Smoke' : 'Fire'; }
+function hint() { $('#thtx').textContent = ui.ret ? 'Adjust target' : 'Tap the target'; $('#tfire').disabled = !ui.ret; $('#tfire').textContent = ui.sup === 'smoke' ? 'Smoke' : 'Fire'; }
 function cancel() { ui.sup = null; ui.ret = null; root.classList.remove('tgt'); }
 function fire() {
   if (!ui.sup || !ui.ret || !T) return;
   const k = ui.sup, { x, y } = ui.ret;
-  if (k === 'air') callAir(T, 'A', x, y); else callArty(T, 'A', k, x, y);
-  mark(x, y, 'attack'); cancel();
+  if (k === 'air' ? callAir(T, 'A', x, y) : callArty(T, 'A', k, x, y)) mark(x, y, 'attack'); cancel();
 }
 
 // ---------- camera (convention-free: works through screenToWorld only) ----------
@@ -191,8 +190,7 @@ function tap(x, y) {
 }
 function give(t, x, y, tgt) {
   const ids = T.sel.filter(id => { const s = sqById(T, id); return s && alive(s); }); if (!ids.length) return;
-  order(T, ids, { t, x, y, tgt });
-  if (x !== undefined) mark(x, y, t);
+  if (order(T, ids, { t, x, y, tgt }) && x !== undefined) mark(x, y, t);
 }
 function mark(x, y, k) { ui.mark = { x, y, t: performance.now() }; const e = $('#tmk'); e.className = ''; void e.offsetWidth; e.className = 'go ' + k; }
 // deploy: move a squad (bodies keep their formation) inside our zone onto passable ground

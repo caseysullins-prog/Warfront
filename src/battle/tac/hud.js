@@ -44,8 +44,8 @@ export const HTML = `<canvas id="tcv"></canvas><div id="tdz"></div><div id="tmk"
 export const CSS = `
 #tac{position:fixed;inset:0;z-index:60;background:#0a0d08;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:14px/1.3 Inter,system-ui,sans-serif;color:var(--ink,#eef0e6);--g1:rgba(22,28,19,.94);--g2:rgba(12,16,10,.9);--bd:1px solid rgba(98,116,84,.55);--hd2:600 13px Oswald,Impact,sans-serif}
 #tac[hidden]{display:none}
-#tac :where(button){font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#tac :where(svg){width:22px;height:22px;display:block}
+:where(#tac button){font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:where(#tac svg){width:22px;height:22px;display:block}
 #tcv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #ttop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top));background:linear-gradient(var(--g1),var(--g2));border-bottom:var(--bd);box-shadow:0 4px 14px rgba(0,0,0,.45)}
 #tac .tb{flex:none;display:grid;place-items:center;min-width:46px;height:46px;border-radius:10px;background:linear-gradient(#2c3626,#1a2116);border:var(--bd);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);font:var(--hd2);font-size:16px;letter-spacing:.06em}
