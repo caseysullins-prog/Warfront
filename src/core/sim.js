@@ -213,7 +213,7 @@ export function prog(type, x, k) {
 
 // ---- main loop: one simulation step of dt seconds ----
 export function tick(dt) {
-  if (G.paused || G.over || G.away) return;
+  if (G.paused || G.hold || G.over || G.away) return;
   const S = G.S; S.t += dt; S.f += inc() * dt; S.sup = Math.max(0, S.sup - dt);
   for (const a in S.cd) S.cd[a] = Math.max(0, S.cd[a] - dt);
   // ramps with time, plus a last-stand boost when the Pact is down to its last regions

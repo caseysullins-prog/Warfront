@@ -1,0 +1,25 @@
+// Pause + save slots test (phone size): pause freezes time, slot save/load restores state.
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const out = process.argv[2] || 'shots';
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+const errs = [], fail = m => { console.error('FAIL', m); errs.push(m); };
+p.on('pageerror', e => errs.push(String(e))); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+await p.clock.install();
+await p.goto(pathToFileURL(process.cwd() + '/index.html').href);
+await p.evaluate(() => { for (const n of [1, 2, 3]) localStorage.removeItem('warfront3-slot' + n); });
+await p.click('#tgo'); await p.clock.runFor(10000);
+const T = () => p.evaluate(() => window.__warfront.S.t);
+await p.click('#pause'); const t0 = await T(); await p.clock.runFor(8000);
+if ((await T()) !== t0) fail('time moved while paused');
+await p.click('#menu [data-a=save][data-n="2"]'); await p.clock.runFor(200);
+await p.screenshot({ path: `${out}/menu.png` });
+await p.click('#menu [data-a=resume]'); await p.clock.runFor(20000);
+const t1 = await T(); if (!(t1 > t0 + 15)) fail('time did not resume');
+await p.click('#pause'); await p.click('#menu [data-a=load][data-n="2"]'); await p.clock.runFor(300);
+const t2 = await T(); if (Math.abs(t2 - t0) > 0.6) fail(`load restored t=${t2}, expected ${t0}`);
+if (!(await p.locator('#menu').isHidden())) fail('menu should close after load');
+console.log(JSON.stringify({ t0, t1, t2, errs }));
+await b.close(); if (errs.length) process.exit(1);

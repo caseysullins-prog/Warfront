@@ -7,6 +7,7 @@ import { initBattle } from './battle/battle.js';
 import { initAudio } from './audio/audio.js';
 import './ui/shell.js';
 import './ui/command.js';
+import './ui/menu.js';
 
 initMap(document.querySelector('#map'));
 initFx();

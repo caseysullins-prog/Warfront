@@ -70,9 +70,9 @@ export function fresh() {
 }
 
 const KEY = 'warfront3';
-function load() {
+function load(key = KEY) {
   let s = null;
-  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }
+  try { s = JSON.parse(localStorage.getItem(key)); } catch (e) { /* storage blocked */ }
   if (!s || s.v !== 3 || !s.r || !s.b || Object.keys(RG).some(k => !s.r[k])) return null;
   return s;
 }
@@ -85,6 +85,21 @@ export const save = () => { try { G.S.ts = Date.now(); localStorage.setItem(KEY,
 const L0 = load();
 export const G = { S: L0 || fresh(), B: (L0 && L0.bt) || [], moves: (L0 && L0.mv) || [], sel: null, force: ZERO(), paused: false, over: false, away: false };
 delete G.S.bt; delete G.S.mv;
+
+// ---- save slots (the autosave above is the running game; slots are manual snapshots) ----
+const SLOT = n => KEY + '-slot' + n;
+export function saveSlot(n) { try { save(); localStorage.setItem(SLOT(n), localStorage.getItem(KEY)); return true; } catch (e) { return false; } }
+export function loadSlot(n) {
+  const s = load(SLOT(n)); if (!s) return false;
+  G.B = s.bt || []; G.moves = s.mv || []; delete s.bt; delete s.mv; s.ts = Date.now(); // no offline payout for slot time
+  G.S = s; G.sel = null; G.force = ZERO(); G.over = false; save(); return true;
+}
+export function slotInfo(n) {
+  const s = load(SLOT(n)); if (!s) return null;
+  return { rank: rank0(s.xp), t: s.t, own: Object.values(s.r).filter(r => r.o === 'A').length, ts: s.ts };
+}
+export function clearSlot(n) { try { localStorage.removeItem(SLOT(n)); } catch (e) { /* ignore */ } }
+const rank0 = xp => { let i = 0; while (i < 9 && xp >= RXP[i + 1]) i++; return i; };
 
 // ---- derived helpers ----
 export const rank = () => { let i = 0; while (i < 9 && G.S.xp >= RXP[i + 1]) i++; return i; };
