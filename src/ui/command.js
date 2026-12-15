@@ -7,27 +7,6 @@ import { flyTo, cam } from '../map/mapview.js';
 
 const $ = s => document.querySelector(s);
 const el = (tag, attrs, html) => { const e = document.createElement(tag); Object.assign(e, attrs); if (html) e.innerHTML = html; document.body.appendChild(e); return e; };
-el('style', {}, `
-#alerts{position:fixed;right:8px;top:calc(var(--hud) + var(--tk) + 8px + env(safe-area-inset-top));z-index:4;display:flex;flex-direction:column;gap:6px;width:min(46vw,200px)}
-#alerts button{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--ln);background:rgba(16,20,14,.88);color:var(--ink);font:600 13px Inter,sans-serif;text-align:left;cursor:pointer}
-#alerts button i{flex:none;width:10px;height:10px;border-radius:50%}
-#alerts .E i{background:var(--e);box-shadow:0 0 8px var(--e);animation:pl 1s infinite}#alerts .A i{background:var(--a)}
-#alerts small{display:block;color:var(--mu);font-weight:500;font-size:11.5px}
-@keyframes pl{50%{opacity:.3}}
-#cine{position:fixed;inset:0;z-index:15;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse at center,rgba(0,0,0,.15),rgba(0,0,0,.85))}
-#cine.on{opacity:1}
-#cine b{font:700 clamp(28px,9vw,56px)/1.05 Oswald,Impact,sans-serif;color:#fff;letter-spacing:.04em;text-align:center;text-shadow:0 4px 24px #000;transform:scale(1.15);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
-#cine.on b{transform:none}#cine small{display:block;font:600 14px Inter,sans-serif;letter-spacing:.2em;color:var(--y);margin-bottom:6px}
-#capcard{position:fixed;left:50%;bottom:calc(var(--peek) + 12px);transform:translateX(-50%);z-index:9;width:min(94vw,420px);background:var(--pn);border:1px solid var(--y);border-radius:14px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
-#capcard h3{margin:0 0 2px;font:600 20px Oswald,sans-serif}#capcard p{margin:0 0 10px;color:var(--mu);font-size:13.5px}
-#capcard .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}#capcard .bar{height:4px;margin-top:10px}#capcard .bar i{transition:width linear}
-.bop{margin:12px 0 4px}.bop .bb{display:flex;height:12px;border-radius:6px;overflow:hidden;border:1px solid rgba(0,0,0,.5)}
-.bop .bb i{background:linear-gradient(#5aa0ee,#2d6fbf)}.bop .bb u{flex:1;background:linear-gradient(#ee6a55,#a3342a)}
-.bop .lb{display:flex;justify-content:space-between;font:600 13px Inter,sans-serif;margin-top:4px}.bop .lb b{font:700 15px Oswald,sans-serif}
-.sheet.full{height:calc(100dvh - var(--hud) - var(--tk) - 10px)}
-@media (min-width:900px){#alerts{right:calc(var(--side) + 8px)}#capcard{left:calc(50% - var(--side) / 2);bottom:24px}}
-`);
-
 // ---- alerts (HOI4 outliner) ----
 const box = el('div', { id: 'alerts', role: 'list', ariaLabel: 'Alerts' });
 function alerts() {
@@ -61,8 +40,8 @@ let cc = null;
 on('capture:choice', k => {
   if (cc) cc.pick('stab');
   const amt = A.reqAmt(k), card = el('div', { id: 'capcard', role: 'dialog', ariaLabel: nm(k) + ' captured' },
-    `<h3>${nm(k)} captured</h3><p>Install a provisional government for steady income, or requisition its oil and industry for cash now (garrison weakened, half income for 4 min).</p>
-    <div class="row"><button class="btn" data-c="stab">Stabilize<small>Full income · +10 XP</small></button><button class="btn hot" data-c="req">Requisition<small>+$${fm(amt)} now</small></button></div><div class="bar"><i style="width:100%"></i></div>`);
+    `<span class="kick">Region captured</span><h3>${nm(k)}</h3><p>Install a provisional government for steady income, or requisition its oil and industry for cash now (garrison weakened, half income for 4 min).</p>
+    <div class="row"><button class="btn gold" data-c="stab">Stabilize<small>Full income · +10 XP</small></button><button class="btn hot" data-c="req">Requisition<small>+$${fm(amt)} now</small></button></div><div class="bar"><i style="width:100%"></i></div>`);
   const pick = c => { if (!cc || cc.card !== card) return; A.postCapture(k, c); card.remove(); cc = null; emit('change'); };
   cc = { card, pick };
   card.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) pick(b.dataset.c); });

@@ -5,32 +5,31 @@ import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
 import { cinematic } from './command.js';
 import { zoomAt, centerOn, cam } from '../map/mapview.js';
+import { art } from './unitart.js';
 
 const $ = s => document.querySelector(s);
 const set = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
-const chips = c => UK.filter(u => c[u] >= 0.5).map(u => `<span class="chip">${MODE.short[u]} ${Math.round(c[u])}</span>`).join('') || '<span class="mute">No troops</span>';
+const chips = c => UK.filter(u => c[u] >= 0.5).map(u => `<span class="chip">${MODE.short[u]}<b>${Math.round(c[u])}</b></span>`).join('') || '<span class="mute">No troops</span>';
 const fl = x => Math.floor(x + 1e-6);
 
-const CSS = `
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{font-size:13px;padding:3px 8px;border-radius:99px;background:rgba(74,144,226,.16);color:#cfe2f8}
-.tug{position:relative;height:14px;border-radius:7px;background:var(--e);overflow:hidden;margin-top:8px}.tug i{position:absolute;inset:0 auto 0 0;background:var(--a);transition:width .25s}
-.tugl{display:flex;justify-content:space-between;font-size:13px;margin-top:4px;color:var(--mu)}
-.mv{font-size:13px;color:var(--mu);margin:6px 0 0}
-.abl{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:8px}.abl .btn{text-align:left}
-.ord{padding:10px 0;border-top:1px solid var(--ln)}.ord b{display:block;font-size:15px}.ord small{color:var(--mu);font-size:13px}
-.ord .bar i{background:var(--a)}.sup{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:10px}
-.btn.gold{background:var(--y);border-color:var(--y);color:#141006}
-.mdl{position:fixed;inset:0;z-index:45;display:grid;place-items:center;background:rgba(0,0,0,.7);padding:16px}
-.mdl .dlg ul{text-align:left;color:var(--ink);padding-left:20px;margin:10px 0 16px}.mdl .dlg li{margin:4px 0}
-.mdl .ins{display:inline-block;background:var(--a);color:#06121f;font:700 22px Oswald,sans-serif;padding:6px 12px;border-radius:8px;margin-bottom:8px}
-.mdl .row{justify-content:center}`;
+const sv = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const BI = {
+  hq: sv('<path d="M3 21h18M5 21V11h14v10M9 21v-5h6v5M12 11V3M12 3h6l-1.5 2 1.5 2h-6"/>'),
+  barracks: sv('<path d="M2 20h20M4 20l8-14 8 14M12 6V3M10 20l2-5 2 5"/>'),
+  motor: sv('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.900l2.1 2.100M17 17l2.1 2.100M4.9 19.100L7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="7"/>'),
+  aa: sv('<path d="M4 20h16M8 20l2-6h4l2 6M12 14V9M6 9a6 6 0 0 1 12 0M3 7a9 9 0 0 1 18 0"/><circle cx="12" cy="8.5" r="1" fill="currentColor"/>'),
+  arty: sv('<circle cx="8" cy="17" r="3.5"/><path d="M8 17L21 6M10.5 12L18 5.500M2 21h14"/>'),
+  air: sv('<path d="M12 2c1 0 1.5 1.5 1.5 3.500V9l8 5v2l-8-2.500V18l2.5 2v1.500L12 20.5 8 21.500V20l2.5-2v-4.500L2.5 16v-2l8-5V5.500C10.5 3.5 11 2 12 2z"/>'),
+  drone: sv('<circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7 8l3 2.500M17 8l-3 2.500M7 16l3-2.500M17 16l-3-2.5"/><rect x="9.5" y="10" width="5" height="4" rx="1"/>'),
+};
+const pips = l => `<div class="pips" aria-label="Level ${l} of 6">${[1, 2, 3, 4, 5, 6].map(i => `<i${i <= l ? ' class="on"' : ''}></i>`).join('')}</div>`;
 
 function hud() {
   const S = G.S, r = rank(), a = RXP[r], b = RXP[r + 1];
   $('#ab').textContent = AB[r]; $('#rn').textContent = RANKS[r];
   $('#xpb').style.width = (b ? Math.min(100, (S.xp - a) / (b - a) * 100) : 100) + '%';
   $('#xpt').textContent = b ? Math.floor(S.xp) + ' / ' + b + ' XP' : 'Top rank';
-  $('#fd').textContent = '$' + fm(S.f); $('#ic').textContent = '+$' + inc() + '/s income'; $('#rc').textContent = cnt('A') + ' / ' + TOTAL;
+  $('#fd').textContent = '$' + fm(S.f); $('#ic').textContent = '+$' + inc() + '/s'; $('#rc').textContent = cnt('A') + ' / ' + TOTAL;
 }
 
 // Force picker (reserves at HQ) used for assaults and paratroopers.
@@ -44,13 +43,13 @@ function panel() {
   const P = $('#panel'), S = G.S, sel = G.sel;
   if (!sel) { set(P, `<h2>Command</h2><p class="mute">${MODE.blurb} Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Drag to pan, pinch or scroll to zoom.</p>`); return; }
   const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: MODE.e, N: 'Neutral' }[r.o];
-  let h = `<div class="ph"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}">${own}</span>${r.fort ? ` <span class="tag A">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
+  let h = `<div class="ph o${r.o}"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}"><i></i>${own}</span>${r.fort ? ` <span class="tag F">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
   if (r.comp) h += `<div class="chips">${chips(r.comp)}</div>`;
   if (bt) {
     const al = bt.side === 'A', ap = Math.round(bt.atk), dp = Math.round(bt.def ?? r.p), w = Math.round((al ? bt.prog : 1 - bt.prog) * 100);
     h += `<div class="alert">${al ? 'Your assault is under way' : 'Under attack from ' + nm(bt.from)} · ${Math.ceil(bt.t)}s left
       <div class="tug"><i style="width:${w}%"></i></div><div class="tugl"><span>${MODE.p} ${al ? ap : dp}</span><span>${MODE.e} ${al ? dp : ap}</span></div></div>`;
-    if (!al && r.o === 'A') h += `<button class="btn hot" data-a="def">Lead the defense yourself</button>`;
+    if (!al && r.o === 'A') h += `<button class="btn gold blk" data-a="def">Lead the defense yourself</button>`;
   }
   const mv = G.moves.filter(m => m.to === sel && m.kind !== 'bomber');
   for (const m of mv) h += `<p class="mv">${m.side === 'A' ? (m.kind === 'para' ? 'Paratroopers' : 'Your convoy') + ' (' + Math.round(cpow(m.units)) + ')' : MODE.e + ' column (' + Math.round(m.pw) + ')'} arriving in ${Math.ceil(m.t)}s</p>`;
@@ -61,7 +60,7 @@ function panel() {
     h += l < FORT.length ? `<div class="row"><button class="btn sm" data-a="fort" ${S.f < FORT[l] ? 'disabled' : ''}>Fortify to level ${l + 1} $${fm(FORT[l])}<small>+30% defense</small></button></div>` : '<p class="mute">Fully fortified.</p>';
   } else if (r.o === 'N') {
     if (!front(sel)) h += `<p class="mute">Not on your front line. Take a neighboring region first.</p>`;
-    else { const c = A.secureCost(sel); h += `<p class="mute">Neutral country. Secure it with aid and a small peacekeeping force before the ${MODE.e} grabs it.</p><div class="row"><button class="btn" data-a="sec" ${S.f < c || bt ? 'disabled' : ''}>Secure for $${fm(c)}</button></div>`; }
+    else { const c = A.secureCost(sel); h += `<p class="mute">Neutral country. Secure it with aid and a small peacekeeping force before the ${MODE.e} grabs it.</p><div class="row"><button class="btn gold" data-a="sec" ${S.f < c || bt ? 'disabled' : ''}>Secure for $${fm(c)}</button></div>`; }
   } else {
     const fr = front(sel), hp = hops(sel), src = fr && A.src(sel);
     if (fr || hp <= 2) {
@@ -71,10 +70,10 @@ function panel() {
         if (src) h += `<div class="row"><button class="btn sm ${G.useSrc ? 'gold' : ''}" data-a="src">${G.useSrc ? 'Using' : 'Add'} ${nm(src)} garrison<small>+${Math.round(S.r[src].p * 0.7)} strength</small></button></div>`;
         const ev = Math.round(r.p * Math.sqrt(defb(sel)) * 1.1), pct = fp + ev ? Math.round(fp / (fp + ev) * 100) : 50, verdict = !fp ? 'Pick troops to see the odds' : o >= 75 ? 'Decisive victory' : o >= 55 ? 'Likely victory' : o >= 40 ? 'Close fight' : o >= 20 ? 'Likely defeat' : 'Crushing defeat';
         h += `<div class="bop" aria-label="Balance of power"><div class="bb"><i style="width:${pct}%"></i><u></u></div><div class="lb"><span><b>${Math.round(fp)}</b> you</span><span class="${o >= 60 ? 'g' : o >= 35 ? 'y' : 'r'}">${verdict}${fp ? ' · ' + o + '%' : ''}</span><span>them <b>${ev}</b></span></div></div>
-        <div class="row"><button class="btn" data-a="auto" ${fp ? '' : 'disabled'}>${bt ? 'Send to the fight' : 'Auto-resolve'}</button><button class="btn hot" data-a="lead" ${fp && !bt ? '' : 'disabled'}>Lead the assault</button></div>`;
+        <div class="row two atk"><button class="btn hot" data-a="auto" ${fp ? '' : 'disabled'}>${bt ? 'Send to the fight' : 'Auto-resolve'}</button><button class="btn gold" data-a="lead" ${fp && !bt ? '' : 'disabled'}>Lead the assault</button></div>`;
       }
     } else h += `<p class="mute">Deep behind enemy lines. Soften it up with missiles or bombers.</p>`;
-    h += `<p class="lab">Support</p><div class="abl">${Object.keys(ABL).filter(t => t !== 'para' || hp <= 2).map(t => { const a = ABL[t], why = abilityWhy(t, sel); return `<button class="btn sm ${t === 'para' ? '' : 'hot'}" data-a="ab" data-t="${t}" ${why ? 'disabled' : ''}>${a.n} $${fm(a.c)}<small>${why || a.d}</small></button>`; }).join('')}</div>`;
+    h += `<p class="lab">Support</p><div class="abl">${Object.keys(ABL).filter(t => t !== 'para' || hp <= 2).map(t => { const a = ABL[t], why = abilityWhy(t, sel); return `<button class="btn sm ${t === 'para' ? 'sup2' : ''}" data-a="ab" data-t="${t}" ${why ? 'disabled' : ''}><span>${a.n}<em>$${fm(a.c)}</em></span><small>${why || a.d}</small></button>`; }).join('')}</div>`;
   }
   set(P, h);
 }
@@ -83,13 +82,13 @@ function base() {
   const S = G.S, r = rank(); let h = '';
   for (const k in BL) {
     const d = BL[k], l = S.b[k], c = A.buildCost(k), req = d.r + Math.max(0, l - 1), max = l >= 6, ok = !max && S.f >= c && r >= req;
-    h += `<div class="card"><div><h4>${d.n}<small>${l ? 'Level ' + l : 'Not built'}</small></h4><p>${d.d}</p></div>${max ? '<span class="mute">Max</span>' : `<button class="btn sm" data-b="${k}" ${ok ? '' : 'disabled'}>${l ? 'Upgrade' : 'Build'} $${fm(c)}${r < req ? '<small>Needs ' + AB[req] + '</small>' : ''}</button>`}</div>`;
+    h += `<div class="bcard${l ? '' : ' off'}"><span class="bi">${BI[k] || BI.hq}</span><div><h4>${d.n}</h4>${pips(l)}<p>${d.d || (l ? 'Level ' + l : 'Not built')}</p></div>${max ? '<span class="maxed">Max</span>' : `<button class="btn sm ${ok ? 'gold' : ''}" data-b="${k}" ${ok ? '' : 'disabled'}>${l ? 'Upgrade' : 'Build'}<small>${r < req ? 'Needs ' + AB[req] : '$' + fm(c)}</small></button>`}</div>`;
   }
   set($('#blds'), h);
   let u = '';
   for (const k of UK) {
     const p = upw(k), l = S.b[U[k].b];
-    u += `<div class="card"><div><h4>${U[k].n}<small>${fl(S.res[k])} ready</small></h4><p>${l ? 'Strength ' + (Math.round(p * 10) / 10) + ' each' : 'Build the ' + BL[U[k].b].n.toLowerCase() + ' first (' + AB[BL[U[k].b].r] + ')'}</p></div>${l ? `<div class="row"><button class="btn sm" data-u="${k}" data-n="1" ${S.f >= U[k].c ? '' : 'disabled'}>Buy $${fm(U[k].c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f >= U[k].c * 5 ? '' : 'disabled'}>×5</button></div>` : ''}</div>`;
+    u += `<div class="ucard${l ? '' : ' lock'}"><div class="thumb">${art(k, MODE.id)}${l ? `<u>×${fl(S.res[k])}</u>` : ''}</div><div><h4>${U[k].n}</h4>${l ? `<div class="kv"><span><small>Strength</small>${Math.round(p * 10) / 10}</span><span><small>Cost</small>$${fm(U[k].c)}</span><span><small>Ready</small>${fl(S.res[k])}</span></div>` : `<p class="req">Build the ${BL[U[k].b].n.toLowerCase()} first (${AB[BL[U[k].b].r]})</p>`}</div>${l ? `<div class="row"><button class="btn sm ${S.f >= U[k].c ? 'gold' : ''}" data-u="${k}" data-n="1" ${S.f >= U[k].c ? '' : 'disabled'}>Recruit · $${fm(U[k].c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f >= U[k].c * 5 ? '' : 'disabled'}>×5 · $${fm(U[k].c * 5)}</button></div>` : ''}</div>`;
   }
   set($('#units'), u);
 }
@@ -97,7 +96,7 @@ function base() {
 function orders() {
   const S = G.S, s = Math.ceil(S.sup);
   let h = `<div class="sup"><div><b>Supply drop</b><br><small class="mute">${s ? 'Next drop in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'Ready: about a minute of income'}</small></div><button class="btn ${s ? '' : 'gold'}" data-a="sup" ${s ? 'disabled' : ''}>${s ? 'Incoming' : 'Collect $' + fm(A.supplyAmt())}</button></div>`;
-  for (const o of S.ord) h += `<div class="ord"><b>${o.txt}</b><small>Reward $${fm(o.$)} · ${o.xp} XP · ${Math.min(o.got, o.n)} / ${o.n}</small><div class="bar"><i style="width:${Math.min(100, o.got / o.n * 100)}%"></i></div></div>`;
+  for (const o of S.ord) h += `<div class="ord"><b>${o.txt}</b><div class="rw">Reward<em>$${fm(o.$)}</em><em>${o.xp} XP</em><span>${Math.min(o.got, o.n)} / ${o.n}</span></div><div class="bar"><i style="width:${Math.min(100, o.got / o.n * 100)}%"></i></div></div>`;
   set($('#orders'), h);
 }
 
@@ -133,7 +132,6 @@ let tt;
 function toast(m) { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2600); }
 
 export function initUI() {
-  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   if (!$('#orders')) { const s = document.createElement('section'); s.className = 'box'; s.innerHTML = '<h2>Orders</h2><div id="orders"></div>'; const p = $('#panel'); p.parentNode.insertBefore(s, p.nextSibling); }
   on('toast', toast);
   on('change', renderUI);
@@ -146,7 +144,7 @@ export function initUI() {
   on('end', w => {
     if (!w) return lost();
     modal(`<h2>Victory</h2><p>${nm(CAPITAL)} has fallen and the ${MODE.e} is broken. You won the war as ${RANKS[rank()]}.</p>`,
-      [['Keep playing', null, 'gold'], ['New campaign', () => { reset(); }]]);
+      [['Keep playing', null, 'gold'], ['New campaign', () => { reset(); }, 'dgr']]);
   });
   if (G.S.r[HQ].o !== 'A') { G.over = true; lost(); }
   $('#panel').addEventListener('click', e => {
