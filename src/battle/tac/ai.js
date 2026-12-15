@@ -1,0 +1,220 @@
+// COMMAND BATTLE commander AI. aiStep(T, dt, side): thinks every ~1.5 s for `side` using only what that side can see.
+// Defender: holds objectives from cover, keeps a reserve, counterattacks lost flags, pulls broken/weak squads back.
+// Attacker: picks a main objective, sets a base of fire (MG/tank/IFV/sniper), flanks with rifle squads along covered spots away
+// from known MGs, smokes open ground before the rush, artillery on the strongest known cluster, AT teams hunt tanks, tanks stay
+// behind the infantry when AT is about. Private state lives in T.ai[side].
+import { CS, TERR, KIND, SUPPORT } from './model.js';
+import { order, callArty, callAir } from './sim.js';
+import { los } from './geo.js';
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const usable = s => s.state !== 'dead' && s.state !== 'routed';
+const terrAt = (T, x, y) => { const i = Math.floor(x / CS), j = Math.floor(y / CS); return i < 0 || j < 0 || i >= T.gw || j >= T.gh ? -1 : T.c[j * T.gw + i]; };
+
+function init(T, side) {
+  const o = T.o || {}, k = side === 'E' ? clamp(Math.sqrt((o.D || 1) / (o.A || 1)), 0.8, 1.25) : 1;
+  const A = { side, foe: side === 'A' ? 'E' : 'A', att: (T.mode === 'atk') === (side === 'A'), fy: side === 'A' ? -1 : 1, k, iv: clamp(1.5 / k, 1.2, 1.9), t: 0.3, mem: {}, R: {}, main: null, flank: 1, nextArty: 0, smokeReq: null };
+  const z = T.dz[side]; A.home = { x: z.x + z.w / 2, y: z.y + z.h / 2 };
+  const mine = T.sq.filter(s => s.side === side), rifles = mine.filter(s => s.kind === 'rifle');
+  for (const s of mine) {
+    const r = A.R[s.id] = { role: s.kind === 'rifle' ? 'man' : s.kind === 'at' ? 'at' : s.kind === 'mortar' ? 'mort' : KIND[s.kind].veh ? 'armor' : 'fire', hx: s.x, hy: s.y };
+    if (!A.att && s.kind === 'rifle') { r.role = 'guard'; r.obj = nearObj(T, s).id; }
+  }
+  if (A.att) { // split rifles: most flank, one fixes frontally, one follows as reserve (if enough)
+    rifles.forEach((s, n) => { A.R[s.id].role = rifles.length >= 3 && n === rifles.length - 1 ? 'res' : rifles.length >= 4 && n === 0 ? 'fix' : 'man'; A.R[s.id].lat = 110 + n * 45; });
+  } else if (rifles.length >= 3) { const back = rifles.reduce((b, s) => (s.y - b.y) * A.fy < 0 ? s : b); A.R[back.id].role = 'res'; }
+  return A;
+}
+const nearObj = (T, p, f = () => true) => T.obj.filter(f).reduce((b, o) => !b || dist(o, p) < dist(b, p) ? o : b, null);
+
+// ---- perception: remember enemies the side can see (sim flags; LOS fallback) ----
+function sense(T, A) {
+  const mine = T.sq.filter(s => s.side === A.side && usable(s));
+  for (const s of T.sq) {
+    if (s.side !== A.foe) continue;
+    if (s.state === 'dead') { delete A.mem[s.id]; continue; }
+    let vis = A.side === 'E' ? s.seenE : s.seen;
+    if (vis === undefined) vis = mine.some(m => dist(m, s) < KIND[m.kind].rng + 80 && los(T, m.x, m.y, s.x, s.y) > 0.3);
+    if (vis) A.mem[s.id] = { id: s.id, x: s.x, y: s.y, k: s.kind, t: T.time, w: KIND[s.kind].cost * (s.str ?? 1) };
+  }
+  for (const id in A.mem) if (T.time - A.mem[id].t > 50) delete A.mem[id];
+  A.known = Object.values(A.mem);
+}
+const knownNear = (A, p, r, f) => A.known.filter(m => (!f || f(m.k)) && dist(m, p) < r);
+const weightNear = (A, p, r) => knownNear(A, p, r).reduce((s, m) => s + m.w, 0);
+const isArmor = k => k === 'tank' || k === 'ifv', isAT = k => k === 'at' || k === 'tank', isFire = k => k === 'mg' || k === 'tank' || k === 'ifv';
+
+// best covered/elevated passable cell within rad of (x,y); vehicles look for tree/building edges (hull-down)
+function spot(T, x, y, rad, veh, avoid) {
+  const ci = Math.floor(x / CS), cj = Math.floor(y / CS), rc = Math.max(1, Math.ceil(rad / CS)); let best = null, bs = -9;
+  for (let b = cj - rc; b <= cj + rc; b++) for (let a = ci - rc; a <= ci + rc; a++) {
+    if (a < 0 || b < 0 || a >= T.gw || b >= T.gh) continue;
+    const t = T.c[b * T.gw + a], P = TERR[t]; if (!(veh ? P.veh : P.inf)) continue;
+    const px = (a + 0.5) * CS, py = (b + 0.5) * CS;
+    let s = (veh ? 0 : P.cover) + 0.35 * T.h[b * T.gw + a] - 0.35 * Math.hypot(a - ci, b - cj) / rc + Math.random() * 0.05;
+    if (veh) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = terrAt(T, px + u * CS, py + v * CS); if (n >= 0 && TERR[n].blk > 0.3) s += 0.12; }
+    if (avoid) for (const m of avoid) if (Math.hypot(m.x - px, m.y - py) < 120) s -= 0.5;
+    if (s > bs) { bs = s; best = { x: px, y: py }; }
+  }
+  return best || { x, y };
+}
+// issue an order only when it differs from the last one we gave
+function go(T, s, r, x, y, t = 'move') {
+  if (r.gx != null && Math.hypot(r.gx - x, r.gy - y) < 30 && r.gt === t && s.ord && s.ord.t !== 'idle') return;
+  if (Math.hypot(s.x - x, s.y - y) < 18 && t !== 'fast') return;
+  r.gx = x; r.gy = y; r.gt = t; order(T, s, { t, x: clamp(x, 10, T.W - 10), y: clamp(y, 10, T.H - 10) });
+}
+function engage(T, s, r, m) { if (r.tgt === m.id && s.ord && s.ord.t === 'attack') return; r.tgt = m.id; r.gx = null; order(T, s, { t: 'attack', tgt: m.id, x: m.x, y: m.y }); }
+function hold(T, s, r) { if (s.ord && (s.ord.t === 'hold' || s.ord.t === 'attack')) return; r.gx = null; order(T, s, { t: 'hold' }); }
+// fraction of open cells on the straight line a->b (0 = all cover)
+function openness(T, a, b) { let n = 0, o = 0; const k = Math.ceil(dist(a, b) / 40); for (let q = 1; q < k; q++) { const t = terrAt(T, a.x + (b.x - a.x) * q / k, a.y + (b.y - a.y) * q / k); n++; if (t >= 0 && TERR[t].cover < 0.2 && TERR[t].blk < 0.2) o++; } return n ? o / n : 0; }
+
+// bounding overwatch: squads of alternating parity move in ~150 px legs while the others cover; true when arrived
+function bound(T, A, s, r, p, t = 'move') {
+  const d = dist(s, p); if (d < 45) { r.leg = null; return true; }
+  if ((Math.floor(T.time / 11) + s.id) % 2) { if (!r.leg || dist(s, r.leg) < 35) { hold(T, s, r); r.leg = null; return false; } }
+  if (!r.leg || dist(s, r.leg) < 35) { const L = Math.min(150, d); r.leg = d < 190 ? p : spot(T, s.x + (p.x - s.x) / d * L, s.y + (p.y - s.y) / d * L, 50); }
+  go(T, s, r, r.leg.x, r.leg.y, t); return false;
+}
+// specialists shared by both roles; return true if the squad was handled
+function special(T, A, s, r) {
+  const K = KIND[s.kind];
+  if (s.state === 'broken') { if (r.st !== 'rally') { r.st = 'rally'; r.gx = null; const p = A.att ? A.home : spot(T, s.hx ?? s.x, (s.hy ?? s.y) - A.fy * 160, 80); order(T, s, { t: 'retreat', x: p.x, y: p.y }); } return true; }
+  if (r.st === 'rally') { if (s.state === 'ok') r.st = null; else return true; }
+  if (s.state === 'pinned') return true;
+  if (s.kind === 'at' || (s.kind === 'tank' && !A.att)) { // tank hunting
+    const tk = knownNear(A, s, s.kind === 'at' ? 700 : K.rng, isArmor).sort((a, b) => dist(a, s) - dist(b, s))[0];
+    if (tk) { if (dist(tk, s) < K.rng * 0.9) engage(T, s, r, tk); else { const d = dist(tk, s), p = spot(T, tk.x + (s.x - tk.x) / d * K.rng * 0.75, tk.y + (s.y - tk.y) / d * K.rng * 0.75, 80); go(T, s, r, p.x, p.y, 'sneak'); } return true; }
+  }
+  if (s.kind === 'mortar') {
+    const tg = A.known.filter(m => { const d = dist(m, s); return d < K.rng && d > K.minRng; }).sort((a, b) => weightNear(A, b, 90) - weightNear(A, a, 90))[0];
+    if (tg) { engage(T, s, r, tg); return true; }
+    if (A.att && A.main && dist(s, A.main) > K.rng * 0.8) { const p = spot(T, (s.x + A.main.x) / 2, A.main.y - A.fy * K.rng * 0.7, 60); go(T, s, r, p.x, p.y); return true; }
+    hold(T, s, r); return true;
+  }
+  return false;
+}
+
+// ---------- defender ----------
+function defend(T, A) {
+  const mine = T.sq.filter(s => s.side === A.side && usable(s));
+  const lost = T.obj.filter(o => o.own !== A.side).sort((a, b) => weightNear(A, a, 200) - weightNear(A, b, 200));
+  // counterattack: reserve (+ armour if no AT seen there) goes for the weakest-held lost flag
+  for (const o of T.obj) if (o.own === A.side) A['l' + o.id] = T.time;
+  const tgt = lost.find(o => T.time - (A['l' + o.id] ?? 0) > 20 / A.k);
+  for (const s of mine) {
+    const r = A.R[s.id] || (A.R[s.id] = { role: 'fire', hx: s.x, hy: s.y });
+    if (special(T, A, s, r)) continue;
+    // weakened guards fall back into reserve, fresh reserve may take their place
+    if (r.role === 'guard' && (s.str ?? 1) < 0.35 && mine.filter(q => A.R[q.id]?.obj === r.obj).length > 1) { r.role = 'res'; r.obj = null; const p = spot(T, s.x, s.y - A.fy * 180, 80); r.hx = p.x; r.hy = p.y; }
+    if (tgt && (r.role === 'res' || r.role === 'counter' || (r.role === 'armor' && !knownNear(A, tgt, 380, isAT).length && T.time > 30))) {
+      if (r.role === 'res') { r.role = 'counter'; r.st = 'stage'; r.t0 = T.time; }
+      if (r.role === 'counter') {
+        const enemy = weightNear(A, tgt, 220);
+        if (r.st === 'stage') { const p = r.sp || (r.sp = spot(T, tgt.x + (Math.random() - 0.5) * 160, tgt.y - A.fy * 190, 90)); go(T, s, r, p.x, p.y, 'move'); if (dist(s, p) < 50 || T.time - r.t0 > 35) { r.st = 'go'; if (openness(T, s, tgt) > 0.5 && enemy) A.smokeReq = { x: (s.x + tgt.x) / 2, y: (s.y + tgt.y) / 2 }; } }
+        else go(T, s, r, tgt.x + (Math.random() - 0.5) * 40, tgt.y + (Math.random() - 0.5) * 40, enemy > 8 ? 'move' : 'fast');
+        continue;
+      }
+      const p = spot(T, tgt.x, tgt.y - A.fy * 200, 100, 1); go(T, s, r, p.x, p.y); continue;
+    }
+    if (r.role === 'counter') { const o = nearObj(T, s); r.role = 'guard'; r.obj = o.id; const p = spot(T, o.x, o.y + A.fy * 30, 60); r.hx = p.x; r.hy = p.y; r.sp = null; }
+    // armour: back off if enemy AT is close and no friendly infantry screens it
+    if (r.role === 'armor') {
+      const at = knownNear(A, s, 300, k => k === 'at')[0];
+      if (at && !mine.some(q => !q.veh && dist(q, s) < 140)) { const p = spot(T, s.x - (at.x - s.x) * 0.5, s.y - (at.y - s.y) * 0.5, 80, 1); go(T, s, r, p.x, p.y, 'fast'); continue; }
+      const tg = knownNear(A, s, KIND[s.kind].rng)[0]; if (tg) { engage(T, s, r, tg); continue; }
+    }
+    // contested flag: nearby guards shift onto it
+    const og = r.obj && T.obj.find(o => o.id === r.obj);
+    if (og && og.own === A.side && Math.abs(og.cap) < 0.6 && dist(s, og) > og.r) { go(T, s, r, og.x, og.y, 'move'); continue; }
+    if (dist(s, { x: r.hx, y: r.hy }) > 40) go(T, s, r, r.hx, r.hy, r.role === 'res' ? 'move' : 'sneak'); else hold(T, s, r);
+  }
+}
+
+// ---------- attacker ----------
+function planAttack(T, A, mine) {
+  const c = mine.reduce((p, s) => ({ x: p.x + s.x / mine.length, y: p.y + s.y / mine.length }), { x: 0, y: 0 });
+  const cand = T.obj.filter(o => o.own !== A.side);
+  if (!cand.length) { A.main = null; return; }
+  A.main = cand.map(o => ({ o, s: weightNear(A, o, 220) * 0.6 + dist(o, c) / 250 + Math.random() * 1.2 - (T.obj.some(q => q.own === A.side && dist(q, o) < 420) ? 1 : 0) })).sort((a, b) => a.s - b.s)[0].o;
+  // flank away from known fire bases; else toward the side with more cover
+  const fb = knownNear(A, A.main, 450, isFire);
+  if (fb.length) A.flank = fb.reduce((s, m) => s + m.x, 0) / fb.length > A.main.x ? -1 : 1;
+  else { const L = spot(T, A.main.x - 160, A.main.y - A.fy * 150, 60), Rr = spot(T, A.main.x + 160, A.main.y - A.fy * 150, 60); A.flank = openness(T, L, A.main) < openness(T, Rr, A.main) ? -1 : 1; }
+  if (A.main.x + A.flank * 200 < 40 || A.main.x + A.flank * 200 > T.W - 40) A.flank = -A.flank;
+  A.t0 = T.time;
+  for (const s of mine) { const r = A.R[s.id]; if (r && r.role !== 'hold') { r.st = null; r.wp = null; r.gx = null; } }
+}
+function attack(T, A) {
+  const mine = T.sq.filter(s => s.side === A.side && usable(s));
+  if (!A.main || A.main.own === A.side) {
+    if (A.main && A.main.own === A.side) { // leave the weakest manoeuvre squad holding the captured flag
+      const h = mine.filter(s => ['man', 'fix'].includes(A.R[s.id]?.role) && dist(s, A.main) < 180).sort((a, b) => (a.str ?? 1) - (b.str ?? 1))[0];
+      if (h && mine.filter(s => s.kind === 'rifle').length > 2) { const r = A.R[h.id]; r.role = 'hold'; r.obj = A.main.id; const p = spot(T, A.main.x, A.main.y + A.fy * 40, 60); r.hx = p.x; r.hy = p.y; }
+    }
+    planAttack(T, A, mine); if (!A.main) return;
+  }
+  const M = A.main, late = T.time > T.limit * 0.65 || (T.time > 120 && mine.length >= 3 * Math.max(1, A.known.filter(m => T.time - m.t < 30).length)), threatsAT = knownNear(A, M, 500, isAT), fb = knownNear(A, M, 500, isFire);
+  const base = (lat, d) => ({ x: M.x - A.flank * lat, y: M.y - A.fy * d });
+  let baseReady = true;
+  for (const s of mine) {
+    const r = A.R[s.id] || (A.R[s.id] = { role: 'man', lat: 140 });
+    if (special(T, A, s, r)) continue;
+    const K = KIND[s.kind];
+    if (r.role === 'hold') { const o = T.obj.find(q => q.id === r.obj); if (o && o.own !== A.side && dist(s, o) > 40) go(T, s, r, o.x, o.y, 'fast'); else if (dist(s, { x: r.hx, y: r.hy }) > 40) go(T, s, r, r.hx, r.hy, 'sneak'); else hold(T, s, r); continue; }
+    if (r.role === 'fire' || r.role === 'armor') { // base of fire, opposite side from the flankers
+      let p = r.wp;
+      if (!p) {
+        if (r.role === 'armor' && threatsAT.length) { const lead = mine.filter(q => q.kind === 'rifle').sort((a, b) => dist(a, M) - dist(b, M))[0] || s; p = spot(T, lead.x, lead.y - A.fy * 90, 60, 1); }
+        else p = spot(T, base(60 + (s.id % 3) * 50, K.rng * (late ? 0.45 : 0.72)).x, base(0, K.rng * (late ? 0.45 : 0.72)).y, 110, !!K.veh, fb);
+        r.wp = p;
+      }
+      if (r.role === 'armor' && threatsAT.length && r.wpAT !== 1) { r.wp = null; r.wpAT = 1; }
+      const tg = knownNear(A, s, K.rng * 0.95).sort((a, b) => (isArmor(b.k) ? 9 : b.w) - (isArmor(a.k) ? 9 : a.w))[0];
+      if (dist(s, p) > 45) { go(T, s, r, p.x, p.y, K.veh ? 'move' : 'sneak'); baseReady = baseReady && T.time - A.t0 > 25; }
+      else if (tg) engage(T, s, r, tg); else hold(T, s, r);
+      continue;
+    }
+    if (r.role === 'fix') { const p = r.wp || (r.wp = spot(T, M.x + (Math.random() - 0.5) * 80, M.y - A.fy * 200, 90)); if (!bound(T, A, s, r, p, 'sneak')) { /* moving up */ } else { const tg = knownNear(A, s, K.rng)[0]; tg ? engage(T, s, r, tg) : (late ? go(T, s, r, M.x, M.y, 'move') : hold(T, s, r)); } continue; }
+    if (r.role === 'res') { const p = spot(T, M.x - A.flank * 30, M.y - A.fy * 330, 80); if (late || T.time - A.t0 > 200) { r.role = 'man'; r.lat = 80; } else go(T, s, r, p.x, p.y, 'move'); continue; }
+    if (r.role === 'at') { const p = spot(T, M.x - A.flank * 40, M.y - A.fy * 260, 80); go(T, s, r, p.x, p.y, 'sneak'); continue; }
+    // manoeuvre: covered waypoint on the flank, wait for the base of fire, smoke, then rush
+    if (!r.st) { r.st = 'app'; r.t0 = T.time; r.wp = spot(T, M.x + A.flank * r.lat, M.y - A.fy * (130 + (s.id % 2) * 50), 100, 0, fb); }
+    if (r.st === 'app') { if (bound(T, A, s, r, r.wp, dist(s, r.wp) > 300 ? 'move' : 'sneak') || T.time - r.t0 > 150) { r.st = 'wait'; r.t0 = T.time; } }
+    else if (r.st === 'wait') {
+      hold(T, s, r);
+      if ((baseReady && T.time - r.t0 > 12 + (s.id % 3) * 6) || T.time - r.t0 > 55 || late) {
+        r.st = 'go'; r.t0 = T.time;
+        if (openness(T, s, M) > 0.45 && knownNear(A, M, 320).length) { A.smokeReq = { x: s.x + (M.x - s.x) * 0.55, y: s.y + (M.y - s.y) * 0.55 }; r.tw = T.time + 3.5; }
+      }
+    } else { if (!(r.tw > T.time)) go(T, s, r, M.x + (s.id % 3 - 1) * 25, M.y + (s.id % 2 ? 15 : -15), weightNear(A, M, 150) > 10 ? 'move' : 'fast'); if (T.time - r.t0 > 90 && M.own !== A.side) { r.st = null; } }
+  }
+}
+
+// ---------- off-map support ----------
+function support(T, A) {
+  const S = T.sup && T.sup[A.side]; if (!S) return;
+  const mine = T.sq.filter(s => s.side === A.side && usable(s));
+  if (A.smokeReq) { if (S.n.smoke > 0 && S.smoke <= 0) callArty(T, A.side, 'smoke', A.smokeReq.x, A.smokeReq.y); A.smokeReq = null; }
+  if (T.time < A.nextArty) return;
+  let best = null, bw = 0;
+  for (const m of A.known) {
+    if (T.time - m.t > 12 || mine.some(s => dist(s, m) < SUPPORT.arty.r + 50)) continue;
+    const w = weightNear(A, m, SUPPORT.arty.r * 1.3) + (isArmor(m.k) ? 3 : 0) + (T.obj.some(o => dist(o, m) < 150) ? 2 : 0);
+    if (w > bw) { bw = w; best = m; }
+  }
+  if (!best) return;
+  if (S.n.air > 0 && S.air <= 0 && (isArmor(best.k) || bw >= 9 / A.k)) { callAir(T, A.side, best.x, best.y); A.nextArty = T.time + 12; return; }
+  if (S.n.arty > 0 && S.arty <= 0 && bw >= 6 / A.k) { callArty(T, A.side, 'arty', best.x, best.y); A.nextArty = T.time + 20; }
+}
+
+export function aiStep(T, dt, side) {
+  if (T.end || T.paused) return;
+  const A = (T.ai || (T.ai = {}))[side] || (T.ai[side] = init(T, side));
+  if ((A.t -= dt) > 0) return;
+  A.t = A.iv * (0.85 + Math.random() * 0.3);
+  sense(T, A);
+  (A.att ? attack : defend)(T, A);
+  support(T, A);
+}

@@ -65,6 +65,7 @@ T = {
   time, limit (s, e.g. 480), paused:0|1, speed:1|2, won:null|true|false, end:0|1,
   kills:{ A, E }, lost:{ A, E }, start:{ A: totalStrength, E },
   cam:{ x, y, z }, sel: [squad ids], autoA:0|1, seed,
+  tpl: 'cross'|'ridge'|'river'|'town'|'forest' (map template), bridges: [{x,y,w,h}] (ROAD cells over the river), ai: { A?, E? } (ai.js private state),
 };
 Squad = {
   id, side, kind, name, x, y (squad centre), a,
@@ -74,6 +75,7 @@ Squad = {
   sup:0..100, state:'ok'|'pinned'|'broken'|'routed'|'dead', ammo:0..1, vet:0..3,
   seen:0|1 (visible to the player; enemies outside LOS stay hidden as last-known ghost), lx, ly (last known pos),
   tgt (current target id), str (0..1 strength left),
+  hx, hy (spawn/home position), dug?:1 (started dug in at an objective),
 };
 */
 export const alive = s => s.state !== 'dead';
