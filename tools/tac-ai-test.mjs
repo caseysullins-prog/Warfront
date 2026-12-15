@@ -39,7 +39,7 @@ const r = await esbuild.build({ stdin: { contents: `export * from './${dir}/scen
   bundle: true, format: 'esm', write: false, loader: { '.json': 'json' }, plugins: [plug] });
 const f = join(mkdtempSync(join(tmpdir(), 'tac-')), 'b.mjs'); writeFileSync(f, r.outputFiles[0].text);
 const M = await import(pathToFileURL(f).href);
-const { makeBattle, aiStep, findPath, SIM, TR, CS, TERR } = M;
+const { makeBattle, aiStep, findPath, SIM, TR, CS, TERR, KIND } = M;
 
 const args = process.argv.slice(2), all = args.includes('--all'), seed0 = +(args[args.indexOf('--seed') + 1]) || 7;
 const CH = '.=T#|~o%",', TN = Object.keys(TR);
@@ -69,7 +69,8 @@ for (const [n, cs] of CASES.entries()) {
   const chk = (ok, m) => { if (!ok) { fails++; console.log('  FAIL', m); } };
   for (const o of T.obj) chk(TERR[T.c[Math.floor(o.y / CS) * T.gw + Math.floor(o.x / CS)]].veh > 0, `obj ${o.id} not passable`);
   for (const s of T.sq) chk(TERR[T.c[Math.floor(s.y / CS) * T.gw + Math.floor(s.x / CS)]][s.veh ? 'veh' : 'inf'] > 0, `${s.name} on impassable`);
-  chk(T.sq.filter(q => q.side === 'A').length >= 4 && T.sq.filter(q => q.side === 'A').length <= 8, 'A squad count'); chk(T.sq.filter(q => q.side === 'E').length >= 4 && T.sq.filter(q => q.side === 'E').length <= 8, 'E squad count');
+  for (const sd of 'AE') { const L = T.sq.filter(q => q.side === sd), g = L.filter(q => !KIND[q.kind].fly).length; chk(g >= 4 && g <= 8 && L.length <= 10, sd + ' squad count'); }
+  const bodies = T.sq.reduce((n, q) => n + (q.veh ? 1 : q.men.length), 0); chk(bodies <= 80, 'bodies ' + bodies);
   for (const side of 'AE') { const z = T.dz[side], x = z.x + z.w / 2, y = z.y + z.h / 2; chk(TERR[T.c[Math.floor(y / CS) * T.gw + Math.floor(x / CS)]].veh > 0, `dz ${side} centre`);
     for (const o of T.obj) for (const veh of [0, 1]) chk(findPath(T, x, y, o.x, o.y, veh), `no ${veh ? 'vehicle' : 'foot'} path dz ${side} -> ${o.id}`); }
   maps.push([`#${n} ${T.bio}/${T.tpl}`, ascii(T)]);
@@ -81,6 +82,22 @@ for (const [n, cs] of CASES.entries()) {
     console.log(`  AI ${hasSim ? 'sim' : 'stub'} 300s: obj ${own} won=${T.won} result=${JSON.stringify(res)} kills=${JSON.stringify(T.kills)} orders=${(SIM.orders ?? 0) - ordersBefore} msgs=${T.msgs.slice(0, 6).map(m => m.t).join('; ')}`);
     console.log('  roles', JSON.stringify(Object.fromEntries(['A', 'E'].map(s => [s, T.ai[s] && Object.values(T.ai[s].R).map(r => r.role + (r.st ? '/' + r.st : '')).join(',')]))));
   }
+}
+// full AI-vs-AI battles with air + rocket artillery on both sides: support usage per side should be comparable at equal strength
+if (hasSim) {
+  console.log('\nAI vs AI (air + rockets both sides):');
+  const B = [{ reg: 'ger', mode: 'atk', A: 30, D: 30 }, { reg: 'use', mode: 'def', A: 30, D: 30, tpl: 'town' }, { reg: 'kaz', mode: 'atk', A: 40, D: 40 }, { reg: 'sib', mode: 'def', A: 50, D: 50 }];
+  const tot = { A: {}, E: {} };
+  for (const [n, b] of B.entries()) {
+    const comp = { inf: b.A * 0.6, tank: b.A / 10, arty: 1.4, heli: 1.6, drone: 1 }, T = makeBattle({ ...b, comp, ecomp: { ...comp }, seed: seed0 * 7 + n });
+    T.autoA = 1; while (!T.end && T.time < T.limit + 1) { aiStep(T, 0.05, 'E'); aiStep(T, 0.05, 'A'); SIM.step(T, 0.05); }
+    const k = sd => T.sq.filter(q => q.side === sd).map(q => q.kind[0] + (q.kind === 'heli' ? 'h' : q.kind === 'drone' ? 'd' : '')).join('');
+    const air = sd => T.sq.filter(q => q.side === sd && KIND[q.kind].fly).map(q => q.kind + ':' + q.state + (q.veh.hp < KIND[q.kind].hp ? `(${q.veh.hp.toFixed(1)})` : '')).join(',');
+    for (const sd of 'AE') for (const [kk, v] of Object.entries(T.st[sd])) tot[sd][kk] = (tot[sd][kk] || 0) + v;
+    console.log(`  #${n} ${b.reg} ${b.mode} ${b.A}v${b.D} won=${T.won} len=${T.time | 0}s  A[${k('A')}] E[${k('E')}]  rounds A ${JSON.stringify(T.st.A)} E ${JSON.stringify(T.st.E)}  air A ${air('A')} E ${air('E')} kills ${T.kills.A}/${T.kills.E}`);
+    if (!Number.isFinite(T.time) || T.sq.some(q => !Number.isFinite(q.x + q.y))) { fails++; console.log('  FAIL NaN'); }
+  }
+  console.log('  totals A', JSON.stringify(tot.A), 'E', JSON.stringify(tot.E));
 }
 const show = all ? maps : maps.slice(0, 1);
 for (let k = 0; k < show.length; k += 3) { const grp = show.slice(k, k + 3); console.log('\n' + grp.map(g => g[0].padEnd(50)).join('')); for (let j = 0; j < grp[0][1].length; j++) console.log(grp.map(g => g[1][j].padEnd(50)).join('')); }

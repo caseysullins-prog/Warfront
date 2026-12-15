@@ -187,7 +187,8 @@ function coverSpot(x, y, rad, veh) {
 }
 
 // ---------- forces ----------
-function plan(comp, foeTanks) {
+function plan(comp, foeTanks) { // ground squads: <= 8, and <= 10 together with the air assets
+  const cap = Math.min(8, 10 - Math.min(2, Math.round(comp.heli || 0)) - ((comp.drone || 0) > 0 ? 1 : 0));
   const inf = comp.inf || 0, L = [];
   const nr = clamp(Math.round(inf / 4), 2, 5); for (let k = 0; k < nr; k++) L.push('rifle');
   if (inf >= 8) L.push('mg');
@@ -196,13 +197,20 @@ function plan(comp, foeTanks) {
   if (comp.arty) L.push('mortar');
   if (inf >= 16) L.push('ifv');
   if (inf >= 22) L.push('sniper');
-  for (const k of ['sniper', 'ifv', 'mortar', 'rifle', 'tank']) while (L.length > 8 && L.includes(k) && (k !== 'rifle' || L.filter(x => x === 'rifle').length > 2)) L.splice(L.lastIndexOf(k), 1);
+  for (const k of ['sniper', 'ifv', 'mortar', 'rifle', 'tank']) while (L.length > cap && L.includes(k) && (k !== 'rifle' || L.filter(x => x === 'rifle').length > 2)) L.splice(L.lastIndexOf(k), 1);
   while (L.length < 4) L.splice(nr, 0, 'rifle');
   return L;
 }
 function names(kinds, pact) {
   const n = {}, tk = pact ? 'T-90M' : 'Abrams', ifv = pact ? 'BMP-3' : 'Bradley', at = pact ? 'Kornet' : 'Javelin';
   return kinds.map(k => { const i = n[k] = (n[k] || 0) + 1; return k === 'rifle' ? `${ORD[i - 1]} ${pact ? 'Section' : 'Squad'}` : k === 'mg' ? `MG Team ${NATO[i - 1]}` : k === 'at' ? `${at} Team` + (i > 1 ? ' ' + NATO[i - 1] : '') : k === 'mortar' ? 'Mortar Section' : k === 'sniper' ? 'Sniper Team' : k === 'tank' ? `${tk} ${i}-1` : `${ifv} ${i}`; });
+}
+// air assets: attack helicopters + one drone, parked at the rear of the deployment zone
+const AIRN = p => p ? { heli: 'Ka-52', drone: 'Okhotnik' } : { heli: 'Apache', drone: 'Reaper' };
+function air(side, comp, pact) {
+  const nh = Math.min(2, Math.round(comp.heli || 0)), nd = (comp.drone || 0) > 0 ? 1 : 0, z = T.dz[side], a = side === 'A' ? -Math.PI / 2 : Math.PI / 2, y = side === 'A' ? z.y + z.h - 30 : z.y + 30, N = AIRN(pact);
+  for (let k = 0; k < nh; k++) squad(side, 'heli', `${N.heli} ${k + 1}`, z.x + z.w * (k ? 0.72 : 0.28), y, a, 0);
+  if (nd) squad(side, 'drone', N.drone, z.x + z.w / 2, y - (side === 'A' ? 30 : -30), a, 0);
 }
 let nid = 1;
 function squad(side, kind, name, x, y, a, vet) {
@@ -268,14 +276,18 @@ export function makeBattle(o) {
   T.obj = spots.map(([i, j, n], k) => { const [a, b] = nearest(clamp(i, 2, gw - 3), clamp(j, 27, 53), okObj); return { id: 'ABC'[k], name: OBJN[n] || n, x: (a + 0.5) * CS, y: (b + 0.5) * CS, r: 70, own: null, cap: 0 }; });
   // forces
   const pact = MODE.id === 'pact', A = o.A || 10, D = o.D || 10;
-  const pc = o.comp || { inf: A, tank: A >= 12 ? A / 12 : 0 }, ec = { inf: Math.max(6, D * 0.65), tank: D >= 10 ? D / 12 : 0, arty: D >= 15 ? 1 : 0, heli: D >= 35 ? 1 : 0, drone: D >= 70 ? 1 : 0 };
+  // enemy support scales with how much it outnumbers us, not just its size (so even fights get comparable artillery)
+  const big = D >= A * 1.4, pc = o.comp || { inf: A, tank: A >= 12 ? A / 12 : 0 };
+  const ec = o.ecomp || { inf: Math.max(6, D * 0.65), tank: D >= 10 ? D / 12 : 0, arty: D >= 15 && (big || R() < 0.35) ? (D >= A * 2 && D >= 40 ? 2 : 1) : 0, heli: D >= 30 && (big || R() < 0.4) ? Math.min(2, D / 40) : 0, drone: D >= 45 && (big || R() < 0.35) ? 1 : 0 };
   const pk = plan(pc, ec.tank >= 1), ek = plan(ec, (pc.tank || 0) >= 1), pn = names(pk, pact), en = names(ek, !pact);
   const ev = D > A * 1.4 ? 1 : 0, defSide = T.mode === 'atk' ? 'E' : 'A';
   for (const ob of T.obj) { ob.own = defSide; ob.cap = defSide === 'A' ? 1 : -1; }
   if (defSide === 'E') { dig('E', ek, en, ev); deploy('A', pk, pn, 0); } else { dig('A', pk, pn, 0); deploy('E', ek, en, ev); }
+  air('A', pc, pact); air('E', ec, !pact);
   for (const s of T.sq) T.start[s.side] += KIND[s.kind].cost;
-  const sup = (cp, n) => ({ arty: 0, smoke: 0, air: 0, n: { arty: 1 + Math.min(2, Math.round(cp.arty || 0)), smoke: 2, air: Math.min(2, Math.round((cp.heli || 0) + (cp.drone || 0))), ...n } });
-  T.sup = { A: sup(pc), E: sup(ec, D > A * 1.5 ? { smoke: 3 } : {}) };
+  // tube artillery from strength (enemy one less, min 1); rocket artillery (HIMARS/Tornado-S) from comp.arty; jets only for big forces
+  const sup = (st, cp, a0, n) => ({ arty: 0, smoke: 0, air: 0, rkt: 0, n: { arty: a0, smoke: 2, air: st >= 30 ? 1 : 0, rkt: Math.min(3, Math.round(cp.arty || 0)), ...n } });
+  T.sup = { A: sup(A, pc, 1 + (A >= 20 ? 1 : 0)), E: sup(D, ec, Math.max(1, (D >= 20 ? 1 : 0) + (D > A * 1.5 ? 1 : 0)), D > A * 1.5 ? { smoke: 3 } : {}) };
   T.limit = clamp(420 + (T.sq.length - 8) * 15, 420, 540);
   const z = T.dz.A; T.cam = { x: z.x + z.w / 2, y: z.y + z.h / 2, z: 1 };
   decorate();

@@ -11,6 +11,7 @@
 //   index.js + hud.js (ui agent) startTac(o): overlay DOM, input, loop, HUD, result screen, test hook window.__tac
 //
 // o (from the campaign, same as the old battles): { mode:'atk'|'def', reg, A, D, comp?:{inf,tank,arty,heli,drone}, b? }
+//   ecomp?: enemy comp override (tests); default derives it from D vs A.
 //   A = player strength, D = enemy strength. Finish by calling ledResult(o, won, hpFrac, kills) from core/sim.js exactly once.
 //
 // WORLD: units are world pixels at zoom 1. Map is portrait: T.W x T.H (default 960 x 1600). Grid cell CS = 20 px.
@@ -43,9 +44,19 @@ export const KIND = {
   sniper: { n: 'Sniper',       men: 1, rng: 460, rof: 0.25,dmg: 0.9,  sup: 10, at: 0,   spd: 24, cost: 3 },
   tank:   { n: 'Tank',         men: 0, rng: 420, rof: 0.22,dmg: 0.9,  sup: 30, at: 10,  spd: 40, cost: 8, veh: 1, hp: 3, arm: { f: 12, s: 7, r: 4 }, mg: 1 },
   ifv:    { n: 'IFV',          men: 0, rng: 340, rof: 1.2, dmg: 0.25, sup: 10, at: 5,   spd: 48, cost: 6, veh: 1, hp: 2, arm: { f: 7, s: 4, r: 3 } },
+  // AIR (fly:1): straight-line movement over everything, sees over trees/buildings (LOS 1 to/from air), never captures flags, immune to
+  // blasts/indirect fire, ignored by victory/strength counts. alt = altitude in px (render shadow offset).
+  // heli: gun (rng/rof/dmg/sup, anti-infantry) + `msl` guided missiles (anti-armor, at, limited ammo); out of missiles (or ordered to
+  //   retreat) -> flies to its pad (hx,hy) and rearms for `rearm` s (s.rr = 'go'|'arm', s.rt = seconds left), +1 hp repaired.
+  heli:   { n: 'Attack helicopter', men: 0, rng: 380, rof: 2, dmg: 0.2, sup: 14, at: 13, spd: 90, cost: 7, veh: 1, fly: 1, alt: 16, hp: 3, arm: { f: 0, s: 0, r: 0 }, msl: 8, mslRng: 520, rearm: 30 },
+  // drone: orbits its order point (r `orb`), reveals every enemy within `eye` of the orbit centre, fires one precision missile every `mcd` s
+  drone:  { n: 'Recon-strike drone', men: 0, rng: 460, rof: 0, dmg: 0, sup: 0, at: 14, spd: 60, cost: 5, veh: 1, fly: 1, alt: 60, hp: 2, arm: { f: 0, s: 0, r: 0 }, orb: 110, eye: 430, mcd: 20 },
 };
+// chance per shot to hit an air target and damage per hit, by shooter kind (vs drone: only at/heli/ifv, chance x0.3). Tank = coax MG.
+export const AA = { rifle: [0.05, 0.1], mg: [0.06, 0.07], at: [0.4, 1.5], sniper: [0.05, 0.2], tank: [0.06, 0.08], ifv: [0.15, 0.4], heli: [0.12, 0.3] };
 // off-map support. Artillery fires RANGE_SHOTS spotting rounds (scatter shrinking) then a barrage.
-export const SUPPORT = { arty: { cd: 45, delay: 4, rangeShots: 2, rounds: 8, r: 70 }, smoke: { cd: 25, delay: 3, life: 30, r: 60 }, air: { cd: 60, delay: 3, r: 90 } };
+export const SUPPORT = { arty: { cd: 45, delay: 4, rangeShots: 2, rounds: 8, r: 70 }, smoke: { cd: 25, delay: 3, life: 30, r: 60 }, air: { cd: 60, delay: 3, r: 90 },
+  rkt: { cd: 75, delay: 3, rounds: 6, r: 45 } }; // rkt = rocket artillery (HIMARS/Tornado-S): no ranging, tight precise salvo, big vs vehicles
 export const MORALE = { pin: 60, brk: 85, rec: 8 }; // suppression >= pin -> 'pinned' (no move, half fire); >= brk -> 'broken' (retreats); recovery per s out of fire
 
 /* T (battle state) shape — scenario.js builds it, sim mutates it, render/hud read it:
@@ -60,7 +71,9 @@ T = {
   shells: [{ side, kind:'he'|'smoke'|'mortar'|'ranging'|'bomb', x, y, t }],   // incoming, t = seconds to impact
   fx: [{ k:'tracer'|'flash'|'boom'|'smoke'|'dust'|'hit'|'shell', x, y, x2?, y2?, s?, life, l0 }], // transient visuals (sim pushes, render consumes, cap 300)
   wrecks: [{ x, y, a, k }], craters: [{ x, y, r }],
-  sup: { A:{ arty:cdLeft, smoke, air, n:{arty,smoke,air} (uses left) }, E:{...} },
+  sup: { A:{ arty:cdLeft, smoke, air, rkt, n:{arty,smoke,air,rkt} (uses left) }, E:{...} },
+  msl: [{ side, kind:'rocket'|'missile', x, y (impact), sx, sy (launch), t (s to impact), t0 (flight time), tgt? }], // rockets/guided missiles in flight
+  st: { A:{ arty, mortar, rkt, msl, air }, E:{...} },  // rounds landed per side (stats for tests/report)
   msgs: [{ t:'text', side, x?, y? , life }],   // callouts for HUD ("MG team pinned", "Tank knocked out")
   time, limit (s, e.g. 480), paused:0|1, speed:1|2, won:null|true|false, end:0|1,
   kills:{ A, E }, lost:{ A, E }, start:{ A: totalStrength, E },
@@ -76,6 +89,7 @@ Squad = {
   seen:0|1 (visible to the player; enemies outside LOS stay hidden as last-known ghost), lx, ly (last known pos),
   tgt (current target id), str (0..1 strength left),
   hx, hy (spawn/home position), dug?:1 (started dug in at an objective),
+  msl? (heli missiles left), rr?:'go'|'arm' (heli rearming), rt? (rearm s left), oc?:{x,y} (drone orbit centre), mt? (drone s to next missile),
 };
 */
 export const alive = s => s.state !== 'dead';

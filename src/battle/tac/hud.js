@@ -1,6 +1,7 @@
 // Command battle HUD: overlay markup + CSS, top bar, objectives, force bars, squad cards, callout feed,
 // support cooldowns, minimap and the after-action report. DOM writes only when a value changes.
 import { KIND, SUPPORT, alive } from './model.js';
+import { MODE } from '../../core/state.js';
 
 const sv = (b, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${b}</svg>`;
 const FR = '<rect x="2" y="6" width="20" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>';
@@ -12,6 +13,8 @@ export const KICON = {
   rifle: sv(FR + XX), mg: sv(FR + TX('MG')), at: sv(FR + TX('AT')), mortar: sv(FR + '<circle cx="12" cy="15" r="2" fill="currentColor"/><path d="M12 13V8.5M9.5 10.5L12 8l2.5 2.5" stroke="currentColor" stroke-width="1.5" fill="none"/>'),
   sniper: sv(FR + '<circle cx="12" cy="12.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 7.5v10M7 12.5h10" stroke="currentColor" stroke-width="1.2"/>'),
   tank: sv(FR + OV), ifv: sv(FR + XX + OV),
+  heli: sv(FR + '<path d="M5 10.5h14M12 10.5v6M8.5 16.5h7" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/>'),
+  drone: sv(FR + '<path d="M4 12.5l8-2.5 8 2.5M12 10v6M10 16h4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
 };
 const OI = {
   move: sv('<path d="M4 12h12M12 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -22,10 +25,11 @@ const OI = {
   retreat: sv('<path d="M20 12H8M12 6l-6 6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 4v16" stroke="currentColor" stroke-width="2"/>'),
   arty: sv('<path d="M3 18l10-8 2 2-10 8zM12 9.5l5-4 2.5 2.5-4 5" fill="currentColor"/><circle cx="19.5" cy="4.5" r="2" fill="currentColor"/><path d="M3 21h18" stroke="currentColor" stroke-width="2"/>'),
   smoke: sv('<circle cx="8" cy="15" r="4.5" fill="currentColor" opacity=".9"/><circle cx="15" cy="12" r="5.5" fill="currentColor" opacity=".7"/><circle cx="11" cy="7" r="3.6" fill="currentColor" opacity=".5"/>'),
+  rkt: sv('<path d="M6 20l3-9 3 1.2-3 9zM11 18l3-9 3 1.2-3 9z" fill="currentColor"/><path d="M9 11l2.5-7 1.2 7.6M14 9l2.5-7 1.2 7.6" fill="currentColor" opacity=".8"/>'),
   air: sv('<path d="M12 2l1.6 6.5L22 13v2l-8.3-2.4-.5 5.2 2.8 2.2v1.5L12 20.3 8 21.5V20l2.8-2.2-.5-5.2L2 15v-2l8.4-4.5z" fill="currentColor"/>'),
 };
 const ON = { move: 'Move', fast: 'Fast', sneak: 'Sneak', attack: 'Attack', hold: 'Hold', retreat: 'Retreat' };
-const SN = { arty: 'Artillery', smoke: 'Smoke', air: 'Air strike' };
+const SN = { arty: 'Artillery', rkt: 'Rockets', smoke: 'Smoke', air: 'Air strike' };
 const OL = { idle: 'Ready', move: 'Moving', fast: 'Rushing', sneak: 'Sneaking', attack: 'Engaging', hold: 'Holding', retreat: 'Falling back' };
 export const ICO = { pause: sv('<path d="M7 4h3.6v16H7zM13.4 4H17v16h-3.6z" fill="currentColor"/>'), play: sv('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'), map: sv('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="2"/>'), all: sv('<rect x="2" y="4" width="8" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="4" width="8" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8" y="14" width="8" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>') };
 
@@ -33,7 +37,7 @@ export const HTML = `<canvas id="tcv"></canvas><div id="tdz"></div><div id="tmk"
 <header id="ttop"><button class="tb" id="tpause" aria-label="Pause">${ICO.pause}</button><div class="tti"><b id="ttitle"></b><span><i id="ttime">0:00</i><em id="tpz">PAUSED</em></span></div><button class="tb" id="tspd" aria-label="Speed">1x</button><button class="tb" id="tmmb" aria-label="Minimap">${ICO.map}</button></header>
 <div id="tobj"><div id="tchips"></div><div class="tfor"><span class="A"><b id="tfa">100</b><i><u id="tfab"></u></i></span><span class="E"><i><u id="tfeb"></u></i><b id="tfe">100</b></span></div></div>
 <div id="tfeed"></div><canvas id="tmm"></canvas>
-<div id="tsup">${['arty', 'smoke', 'air'].map(k => `<button class="ts" data-s="${k}" aria-label="${SN[k]}">${OI[k]}<small>${SN[k]}</small><u></u></button>`).join('')}</div>
+<div id="tsup">${['arty', 'rkt', 'smoke', 'air'].map(k => `<button class="ts" data-s="${k}" aria-label="${SN[k]}">${OI[k]}<small>${SN[k]}</small><u></u></button>`).join('')}</div>
 <div id="thint"><span id="thtx"></span><button id="tfire">Fire</button><button id="tcan">Cancel</button></div>
 <div id="tact">${Object.keys(ON).map(k => `<button class="to" data-o="${k}">${OI[k]}<small>${ON[k]}</small></button>`).join('')}</div>
 <div id="tbot"><button class="tb" id="tall" aria-label="Select all">${ICO.all}<small>All</small></button><div id="tsq"></div></div>
@@ -85,7 +89,7 @@ export const CSS = `
 .ts::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(0,0,0,.72) calc(var(--p,0)*1turn),transparent 0);pointer-events:none}
 .ts u{position:absolute;top:3px;right:9px;min-width:15px;height:15px;border-radius:8px;background:var(--y,#f0c419);color:#1a1403;font:700 10px/15px Oswald,sans-serif;text-decoration:none;text-align:center;z-index:1}
 .ts.cd{border-color:rgba(255,255,255,.18);color:#9aa38e}
-.ts.no{opacity:.4}
+.ts.no{opacity:.4}.ts[hidden]{display:none}
 .ts.on{border-color:#fff;box-shadow:0 0 0 3px var(--y,#f0c419),0 4px 10px rgba(0,0,0,.55)}
 #thint{position:absolute;left:8px;right:72px;bottom:calc(98px + env(safe-area-inset-bottom));display:none;align-items:center;gap:6px;padding:6px;border-radius:12px;background:rgba(8,11,7,.9);border:1px solid rgba(240,196,25,.5)}
 #tac.tgt #thint{display:flex}
@@ -109,7 +113,7 @@ export const CSS = `
 .sc svg{width:22px;height:20px;color:var(--al,#a5c8f0)}
 .sc b{align-self:center;font:600 12.5px Oswald,sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc .pp{grid-column:1/3;display:flex;gap:2px;align-items:center}
-.sc .pp i{width:9px;height:9px;border-radius:2px;background:var(--a)}.sc .pp i.d{background:#d9a90c}.sc .pp i.x{background:rgba(255,255,255,.13)}
+.sc .pp i{width:9px;height:9px;border-radius:2px;background:var(--a)}.sc .pp i.d{background:#d9a90c}.sc .pp i.x{background:rgba(255,255,255,.13)}.sc .pp i.m{width:4px;height:9px;margin-left:1px;border-radius:1px;background:#f0c419}.sc .pp i.m.x{background:rgba(255,255,255,.13)}
 .sc .sb{grid-column:1/3;height:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 .sc .sb i{display:block;height:100%;background:linear-gradient(90deg,#d9a90c,#ff5a3a)}
 .sc em{grid-column:1/3;font:600 11px/16px Oswald,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#a2ab96;white-space:nowrap;overflow:hidden}
@@ -171,6 +175,7 @@ export const force = (T, side) => T.sq.reduce((a, s) => a + (s.side === side && 
 export function resetHud(T, title) {
   H = { v: {}, cards: new Map(), seen: new WeakSet(), f0: { A: force(T, 'A') || 1, E: force(T, 'E') || 1 }, mmFrame: 0, bg: null };
   txt($('#ttitle'), title);
+  const rb = document.querySelector('#tsup [data-s="rkt"]'); if (rb) { rb.querySelector('small').textContent = MODE.short.arty; rb.setAttribute('aria-label', MODE.short.arty + ' rocket strike'); }
   $('#tchips').innerHTML = T.obj.map(o => `<span class="tch"><b>${o.id}</b></span>`).join('');
   $('#tfeed').innerHTML = '';
   const own = T.sq.filter(s => s.side === 'A');
@@ -180,16 +185,17 @@ export function resetHud(T, title) {
 }
 
 const pips = s => {
-  if (s.veh) { const k = KIND[s.kind], n = k.hp || 1, l = Math.max(0, Math.ceil(s.veh.hp)); return Array.from({ length: n }, (_, i) => `<i class="${i < l ? '' : 'x'}"></i>`).join(''); }
+  if (s.veh) { const k = KIND[s.kind], n = k.hp || 1, l = Math.max(0, Math.ceil(s.veh.hp)); return Array.from({ length: n }, (_, i) => `<i class="${i < l ? '' : 'x'}"></i>`).join('') + (k.msl ? Array.from({ length: k.msl }, (_, i) => `<i class="m${i < (s.msl ?? 0) ? '' : ' x'}"></i>`).join('') : ''); }
   return s.men.map(m => `<i class="${m.st === 'dead' ? 'x' : m.st === 'down' ? 'd' : ''}"></i>`).join('');
 };
 function card(T, s, c, sel) {
   const live = s.veh ? Math.ceil(s.veh.hp) : s.men.reduce((a, m) => a + (m.st === 'dead' ? 0 : m.st === 'down' ? 1 : 2), 0);
   const st = s.state, sup = Math.round((s.sup || 0) / 5);
-  const k = `${live}|${sup}|${st}|${s.ord && s.ord.t}|${sel}`; if (k === c.k) return;
+  const rr = s.rr ? s.rr + Math.ceil(s.rt || 0) : '';
+  const k = `${live}|${sup}|${st}|${s.ord && s.ord.t}|${sel}|${s.msl}|${rr}`; if (k === c.k) return;
   if (c.live !== undefined && live < c.live) { c.el.classList.remove('hit'); void c.el.offsetWidth; c.el.classList.add('hit'); }
   c.live = live; c.k = k;
-  const lab = st === 'dead' ? ['Lost', 'brk'] : st === 'pinned' ? ['Pinned', 'pin'] : st === 'broken' || st === 'routed' ? [st === 'routed' ? 'Routed' : 'Broken', 'brk'] : [OL[s.ord && s.ord.t] || 'Ready', ''];
+  const lab = st === 'dead' ? ['Lost', 'brk'] : s.rr === 'arm' ? [`Rearming ${Math.ceil(s.rt || 0)}s`, 'pin'] : s.rr ? ['To rearm', 'pin'] : s.kind === 'drone' ? ['Orbiting', ''] : st === 'pinned' ? ['Pinned', 'pin'] : st === 'broken' || st === 'routed' ? [st === 'routed' ? 'Routed' : 'Broken', 'brk'] : [OL[s.ord && s.ord.t] || 'Ready', ''];
   c.el.className = 'sc' + (sel ? ' sel' : '') + (st === 'dead' ? ' dead' : '');
   c.el.innerHTML = `${KICON[s.kind] || KICON.rifle}<b>${s.name || KIND[s.kind].n}</b><span class="pp">${pips(s)}</span><span class="sb"><i style="width:${Math.min(100, s.sup || 0)}%"></i></span><em class="${lab[1]}">${lab[0]}</em>`;
 }
@@ -217,6 +223,7 @@ export function updateHud(T, ui) {
   if (sp) for (const b of document.querySelectorAll('#tsup .ts')) {
     const k = b.dataset.s, cd = sp[k] || 0, n = sp.n ? sp.n[k] : 1, p = cd > 0 ? Math.min(1, cd / SUPPORT[k].cd) : 0;
     set('s' + k, `${Math.round(p * 60)}|${n}|${ui.sup === k}`, () => {
+      b.hidden = n !== undefined && n <= 0 && cd <= 0;
       b.style.setProperty('--p', p.toFixed(3)); b.classList.toggle('cd', cd > 0); b.classList.toggle('no', n !== undefined && n <= 0); b.classList.toggle('on', ui.sup === k);
       b.querySelector('u').textContent = n === undefined ? '' : String(n); b.querySelector('u').hidden = n === undefined;
     });

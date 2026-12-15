@@ -387,7 +387,7 @@ export function draw(T, dtReal = 0.016) {
   // bodies first, then vehicles, then standing men
   const sq = T.sq || [];
   for (const s of sq) { if (s.side !== own && s.seen !== 1) continue; for (const m of s.men) if (m.st !== 'ok' && vis(m.x, m.y, 10)) body(T, s, m); }
-  for (const s of sq) if (s.veh && s.state !== 'dead' && (s.side === own || s.seen === 1) && vis(s.veh.x, s.veh.y, 40)) vehicle(T, s);
+  for (const s of sq) if (s.veh && !KIND[s.kind]?.fly && s.state !== 'dead' && (s.side === own || s.seen === 1) && vis(s.veh.x, s.veh.y, 40)) vehicle(T, s);
   for (const s of sq) { if (s.side !== own && s.seen !== 1) continue; const prone = s.state === 'pinned' || s.ord?.t === 'sneak' || s.state === 'broken' && 0; s.men.forEach((m, i) => { if (m.st === 'ok' && vis(m.x, m.y, 10)) man(s, m, i, prone); }); }
   // roofs (translucent when own troops inside), tree crowns above units
   wt();
@@ -395,7 +395,7 @@ export function draw(T, dtReal = 0.016) {
   cx.globalAlpha = 1;
   if (crowns.length && ex > sx && ey > sy) { cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 0.9; cx.drawImage(cc, sx * CTS, sy * CTS, (ex - sx) * CTS, (ey - sy) * CTS, (sx - cam.x) * WZ, (sy - cam.y) * WZ, (ex - sx) * WZ, (ey - sy) * WZ); cx.globalAlpha = 1; }
   wt();
-  wreckFire(T); smokeField(T); effects(T, z); shells(T, z); fog(T);
+  wreckFire(T); smokeField(T); effects(T, z); shells(T, z); fog(T); drawAir(T, z);
   // screen-space overlays
   cx.setTransform(DPR, 0, 0, DPR, 0, 0);
   objectivesFlags(T, z); plates(T, z);
@@ -436,6 +436,67 @@ function vehicle(T, s) {
   if (v.fire > 0) flash(tx0 + Math.cos(ta) * (bl + 2) * VK, ty0 + Math.sin(ta) * (bl + 2) * VK, (ifv ? 5 : 11) * (0.5 + v.fire));
   const mx = KIND[s.kind]?.hp || 3;
   if (v.hp < mx) { wt(); const sm = SMOKE(), n = v.hp < mx / 2 ? 3 : 1; for (let i = 0; i < n; i++) { const p = (rt * 0.5 + i / n) % 1, rr = 4 + p * 10; cx.globalAlpha = (1 - p) * 0.55; cx.drawImage(i === 2 ? DARK() : sm, v.x - 4 - rr + p * 10, v.y - rr - p * 22, rr * 2, rr * 2); } cx.globalAlpha = 1; }
+}
+// ---- air units + rockets/missiles (gameplay agent; self-contained) ----
+function drawAir(T, z) {
+  for (const s of T.sq || []) {
+    const K = KIND[s.kind]; if (!K || !K.fly || s.state === 'dead' || (s.side !== 'A' && s.seen !== 1)) continue;
+    if (!vis(s.veh.x, s.veh.y, (K.alt || 0) + (T.sel?.includes(s.id) ? 160 : 60))) continue;
+    if (s.kind === 'heli') drawHeli(T, s, z); else drawDrone(T, s, z);
+  }
+  wt(); drawRocketSalvo(T, z);
+}
+const rot = (x, y, a, k = 1) => { const c = Math.cos(a) * WZ * k, n = Math.sin(a) * WZ * k; cx.setTransform(c, n, -n, c, x * WZ + OX, y * WZ + OY); };
+function heliShape(f) { // local coords, nose at +x
+  f(); oval(cx, 3, 0, 10, 3.2); cx.fill(); cx.fillRect(-21, -1, 16, 2); cx.fillRect(-2.5, -7.5, 4, 15); cx.fillRect(-23, -4, 2.5, 8);
+}
+function drawHeli(T, s, z) {
+  const v = s.veh, K = KIND.heli, landed = s.rr === 'arm', alt = landed ? 1.5 : K.alt + Math.sin(rt * 1.7 + s.id) * 1.2, a = v.a, sk = 1.25;
+  // ground shadow offset by altitude
+  rot(v.x + alt * 0.55, v.y + alt * 0.85, a, sk * 0.92); cx.globalAlpha = 0.28; heliShape(() => { cx.fillStyle = '#000'; }); disc(cx, 2, 0, 15); cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fill(); cx.globalAlpha = 1;
+  rot(v.x, v.y, a, sk);
+  const body = s.side === 'A' ? '#4b5541' : '#5d5a45';
+  heliShape(() => { cx.fillStyle = body; });
+  cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(-2, -7.5, 3, 1.6); cx.fillRect(-2, 5.9, 3, 1.6); // rocket pods
+  cx.fillStyle = teamCol(s.side); cx.fillRect(-23, -4, 2.5, 8); cx.fillRect(-12, -1, 3, 2);
+  cx.fillStyle = 'rgba(170,215,235,.85)'; oval(cx, 9.5, 0, 2.6, 1.8); cx.fill(); oval(cx, 5.5, 0, 2.4, 2); cx.fill();
+  cx.fillStyle = 'rgba(255,255,255,.18)'; oval(cx, 4, -1.4, 7, 1); cx.fill();
+  // rotor: translucent disc + two spinning blades; tail rotor
+  const sp = landed ? 6 : 34, ra = rt * sp + s.id;
+  disc(cx, 2, 0, 16); cx.fillStyle = 'rgba(30,30,28,.16)'; cx.fill(); cx.strokeStyle = 'rgba(20,20,18,.28)'; cx.lineWidth = 0.6; cx.stroke();
+  cx.strokeStyle = 'rgba(25,25,22,.55)'; cx.lineWidth = 1.3; cx.beginPath();
+  for (let b = 0; b < 2; b++) { const q = ra + b * Math.PI / 2; cx.moveTo(2 - Math.cos(q) * 16, -Math.sin(q) * 16); cx.lineTo(2 + Math.cos(q) * 16, Math.sin(q) * 16); }
+  cx.stroke(); disc(cx, 2, 0, 1.6); cx.fillStyle = '#222'; cx.fill();
+  disc(cx, -22, 4.5, 3); cx.fillStyle = 'rgba(30,30,28,.25)'; cx.fill();
+  wt(); if (v.fire > 0) flash(v.x + Math.cos(a) * 16 * sk, v.y + Math.sin(a) * 16 * sk, 5 * (0.6 + v.fire * 3));
+  const hp = v.hp / K.hp; if (hp < 0.67) { const sm = hp < 0.34 ? DARK() : SMOKE(), p = (rt * 0.9) % 1, rr = 3 + p * 8; cx.globalAlpha = (1 - p) * 0.5; cx.drawImage(sm, v.x - Math.cos(a) * (12 + p * 18) - rr, v.y - Math.sin(a) * (12 + p * 18) - rr, rr * 2, rr * 2); cx.globalAlpha = 1; }
+}
+function drawDrone(T, s, z) {
+  const v = s.veh, K = KIND.drone, a = v.a, sk = 1.15, sel = T.sel?.includes(s.id);
+  wt();
+  if (sel && s.oc) { // orbit + sensor footprint
+    cx.strokeStyle = 'rgba(255,255,255,.45)'; cx.lineWidth = 1.4 / z; cx.setLineDash([6 / z, 6 / z]); cx.lineDashOffset = -rt * 10 / z; disc(cx, s.oc.x, s.oc.y, K.orb); cx.stroke(); cx.setLineDash([]);
+    cx.strokeStyle = 'rgba(140,220,255,.18)'; cx.lineWidth = 1 / z; disc(cx, s.oc.x, s.oc.y, K.eye); cx.stroke();
+  }
+  const shape = col => { cx.fillStyle = col; cx.fillRect(-9, -1.2, 18, 2.4); oval(cx, 8, 0, 3.2, 1.6); cx.fill(); cx.fillRect(0, -17, 3, 34); cx.beginPath(); cx.moveTo(-8, 0); cx.lineTo(-12, -5); cx.lineTo(-11, -5); cx.lineTo(-7, 0); cx.lineTo(-11, 5); cx.lineTo(-12, 5); cx.closePath(); cx.fill(); };
+  rot(v.x + K.alt * 0.45, v.y + K.alt * 0.7, a, sk * 0.85); cx.globalAlpha = 0.18; shape('#000'); cx.globalAlpha = 1;
+  rot(v.x, v.y, a, sk); shape(s.side === 'A' ? '#a9afb2' : '#8f938a');
+  cx.fillStyle = teamCol(s.side); cx.fillRect(0, -17, 3, 3); cx.fillRect(0, 14, 3, 3);
+  cx.fillStyle = 'rgba(255,255,255,.35)'; cx.fillRect(0.4, -16, 0.8, 32);
+  cx.strokeStyle = 'rgba(30,30,30,.4)'; cx.lineWidth = 0.7; const q = rt * 40; cx.beginPath(); cx.moveTo(-9.5, -Math.cos(q) * 3); cx.lineTo(-9.5, Math.cos(q) * 3); cx.stroke();
+  wt();
+}
+function drawRocketSalvo(T, z) {
+  for (const m of T.msl || []) {
+    const p = Math.max(0, Math.min(1, 1 - m.t / m.t0)), rk = m.kind === 'rocket', e = rk ? p * p * 0.35 + p * 0.65 : p;
+    const hx = m.sx + (m.x - m.sx) * e, hy = m.sy + (m.y - m.sy) * e;
+    if (!vis(hx, hy, 300) && !vis(m.x, m.y, 60)) continue;
+    const tl = rk ? 0.3 : 0.45, e0 = Math.max(0, e - tl), tx = m.sx + (m.x - m.sx) * e0, ty = m.sy + (m.y - m.sy) * e0;
+    const g = cx.createLinearGradient(tx, ty, hx, hy); g.addColorStop(0, 'rgba(210,205,195,0)'); g.addColorStop(0.7, `rgba(215,210,200,${rk ? 0.55 : 0.4})`); g.addColorStop(1, 'rgba(255,240,200,.9)');
+    cx.strokeStyle = g; cx.lineCap = 'round'; cx.lineWidth = (rk ? 4 : 2.4) / Math.max(0.6, z) ; cx.beginPath(); cx.moveTo(tx, ty); cx.lineTo(hx, hy); cx.stroke(); cx.lineCap = 'butt';
+    const gl = FIRE(), r = rk ? 7 : 4.5; cx.drawImage(gl, hx - r, hy - r, r * 2, r * 2);
+    if (rk && m.side === 'A' && m.t < 2.5) { cx.strokeStyle = `rgba(255,80,50,${0.5 + 0.4 * Math.sin(rt * 12)})`; cx.lineWidth = 1.2 / z; disc(cx, m.x, m.y, 4 + m.t * 6); cx.stroke(); }
+  }
 }
 function flash(x, y, r) {
   wt(); cx.globalCompositeOperation = 'lighter'; const g = GLOW(); cx.drawImage(g, x - r, y - r, r * 2, r * 2); cx.globalCompositeOperation = 'source-over';
