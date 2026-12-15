@@ -6,6 +6,9 @@ import { emit, on } from '../core/bus.js';
 const $ = s => document.querySelector(s);
 const st = document.createElement('style');
 st.textContent = `
+:root.pact{--a:#e0513b;--e:#4a90e2}
+.pact .tag.A{background:rgba(224,81,59,.2);color:#f59a8b}.pact .tag.E{background:rgba(74,144,226,.2);color:#9cc6f5}
+.pact .bop .bb i{background:linear-gradient(#ee6a55,#a3342a)}.pact .bop .bb u{background:linear-gradient(#5aa0ee,#2d6fbf)}
 #pause{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;background:rgba(34,52,74,.6)}
 #pause svg{width:20px;height:20px}
 #menu{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:16px;background:rgba(6,9,5,.78);backdrop-filter:blur(3px)}

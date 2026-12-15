@@ -7,6 +7,12 @@ const W = WORLD.w, H = WORLD.h;
 export const COL = { A: '#2d5f94', E: '#8f2f25', N: '#4b5342' };
 const COL_HI = { A: '#3b78b8', E: '#b23b2e', N: '#606a55' };
 export const BADGE = { A: '#4a90e2', E: '#e0513b', N: '#7d8471' };
+// USA blue, Iron Pact red in every mode: swap the A/E colors when the player is the Iron Pact.
+let palFor = '';
+function syncPalette() {
+  if (palFor === MODE.id) return; palFor = MODE.id; const s = MODE.id === 'pact';
+  [[COL, '#2d5f94', '#8f2f25'], [COL_HI, '#3b78b8', '#b23b2e'], [BADGE, '#4a90e2', '#e0513b']].forEach(([o, b, r]) => { o.A = s ? r : b; o.E = s ? b : r; });
+}
 
 let cv, cx, wrap, dpr = 1, cw = 0, ch = 0;
 export const cam = { x: 0, y: 0, z: 1 };
@@ -125,7 +131,7 @@ function input() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  stepFly(now);
+  stepFly(now); syncPalette();
   if (G.paused || document.hidden) { last = now; return; }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const t = now / 1000, z = cam.z, S = G.S;

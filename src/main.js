@@ -1,4 +1,4 @@
-import { G, save } from './core/state.js';
+import { G, save, MODE } from './core/state.js';
 import { tick, log } from './core/sim.js';
 import { initMap } from './map/mapview.js';
 import { initFx } from './map/fx.js';
@@ -14,7 +14,7 @@ initFx();
 initBattle();
 initUI();
 initAudio();
-if (!G.S.log.length) log('War has broken out. The Iron Pact is pushing west from Moscow and you have been handed a US command.', 1);
+if (!G.S.log.length) log(MODE.intro, 1);
 renderUI();
 
 // Fixed-step simulation, 4 ticks per second (as in v1).

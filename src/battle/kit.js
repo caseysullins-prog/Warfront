@@ -1,7 +1,7 @@
 // Shared battle engine used by both personal-battle modes (defense.js, assault.js):
 // state, units and combat, player weapons, effects, biomes/modifiers, drawing helpers.
 // World coordinates: x = screen x, y grows downward; the camera (M.cam) scrolls vertically (assault).
-import { G, compOf } from '../core/state.js';
+import { G, MODE, compOf } from '../core/state.js';
 import { emit } from '../core/bus.js';
 
 export const R = Math.random, rr = (a, b) => a + R() * (b - a), cl = (v, a, b) => Math.max(a, Math.min(b, v)), pick = a => a[Math.floor(R() * a.length)];
@@ -259,6 +259,10 @@ export function craters(n, y0, y1) { for (let i = 0; i < n; i++) { const x = R()
 const rotor = (x, y, a, r, c) => { cx.strokeStyle = c; cx.lineWidth = 2; cx.beginPath(); for (const o of [0, Math.PI / 2]) { cx.moveTo(x + Math.cos(a + o) * r, y + Math.sin(a + o) * r); cx.lineTo(x - Math.cos(a + o) * r, y - Math.sin(a + o) * r); } cx.stroke(); };
 const flash = (x, y, r) => { cx.fillStyle = '#fff2a8'; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); };
 function hb(u, w = 24) { if (u.hp < u.mh) { cx.fillStyle = 'rgba(0,0,0,.6)'; cx.fillRect(u.x - w / 2, u.y - UT[u.t].s - 10, w, 4); cx.fillStyle = u.side === 'A' ? '#7ddc8a' : '#ff6a4a'; cx.fillRect(u.x - w / 2, u.y - UT[u.t].s - 10, w * Math.max(0, u.hp) / u.mh, 4); } }
+// USA blue, Iron Pact red: when you play the Iron Pact your troops wear red and the enemy blue.
+const BPAL = { liberty: { ph: '#2f5f99', eb: '#8c3a2c', eh: '#3a2c22', ev: '#7a4634', et: '#93573f', bv: '#4e2a22', bt: '#6b382c', gun: '#4a90e2' },
+  pact: { ph: '#8c2f25', eb: '#2f4f7a', eh: '#1e2c3d', ev: '#3c5675', et: '#4d6a8c', bv: '#26384f', bt: '#34506e', gun: '#e0513b' } };
+const BP = () => BPAL[MODE.id] || BPAL.liberty;
 function soldier(x, y, body, head, ang, mf) {
   cx.save(); cx.translate(x, y); cx.fillStyle = body; cx.fillRect(-4, -3, 8, 10); cx.fillStyle = head; cx.beginPath(); cx.arc(0, -3, 4.5, 0, 7); cx.fill();
   cx.rotate(ang + Math.PI / 2); cx.strokeStyle = '#151a12'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(3, -2); cx.lineTo(3, -14); cx.stroke(); if (mf) flash(3, -16, 3); cx.restore();
@@ -274,8 +278,8 @@ export function drawUnit(u) {
   const { x, y } = u, E = u.side === 'E';
   if (E && M.mod.k === 'fog' && y - M.cam < M.line * 0.42 && !u.fl) return; // fog: unseen until close
   const t = u.t;
-  if (t === 'inf') { soldier(x, y, u.fl ? '#fff' : '#8c3a2c', '#3a2c22', u.ang, u.mf); if (u.cov) { cx.fillStyle = 'rgba(90,80,60,.9)'; cx.fillRect(x - 8, y + 4, 16, 5); } }
-  else if (t === 'veh' || t === 'boss') { tankSprite(u, t === 'boss' ? 1.55 : 1, t === 'boss' ? '#4e2a22' : '#7a4634', t === 'boss' ? '#6b382c' : '#93573f', '#2a201b', u.ang); if (t === 'veh') hb(u); }
+  if (t === 'inf') { soldier(x, y, u.fl ? '#fff' : BP().eb, BP().eh, u.ang, u.mf); if (u.cov) { cx.fillStyle = 'rgba(90,80,60,.9)'; cx.fillRect(x - 8, y + 4, 16, 5); } }
+  else if (t === 'veh' || t === 'boss') { tankSprite(u, t === 'boss' ? 1.55 : 1, t === 'boss' ? BP().bv : BP().ev, t === 'boss' ? BP().bt : BP().et, '#2a201b', u.ang); if (t === 'veh') hb(u); }
   else if (t === 'heli') {
     cx.fillStyle = 'rgba(0,0,0,.25)'; cx.beginPath(); cx.ellipse(x + 16, y + 30, 10, 5, 0, 0, 7); cx.fill();
     cx.strokeStyle = '#3a2c26'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x, y - 6); cx.lineTo(x, y - 26); cx.stroke();
@@ -285,11 +289,11 @@ export function drawUnit(u) {
     cx.fillStyle = 'rgba(0,0,0,.35)'; cx.beginPath(); cx.roundRect(x - 22, y - 12, 50, 34, 8); cx.fill();
     cx.fillStyle = u.fl ? '#fff' : '#7d7a70'; cx.beginPath(); cx.roundRect(x - 26, y - 18, 52, 34, 9); cx.fill(); cx.fillStyle = '#5f5c54'; cx.beginPath(); cx.roundRect(x - 18, y - 12, 36, 20, 6); cx.fill();
     cx.fillStyle = '#141210'; cx.fillRect(x - 15, y + 8, 30, 5); if (u.mf) flash(x + rr(-10, 10), y + 13, 5); hb(u, 40);
-  } else if (t === 'rifle') { for (const [dx, dy] of [[-9, 4], [0, -4], [9, 4]]) soldier(x + dx, y + dy, u.fl ? '#fff' : '#4f5d3a', '#2f5f99', u.ang, u.mf && R() < 0.6); hb(u); }
+  } else if (t === 'rifle') { for (const [dx, dy] of [[-9, 4], [0, -4], [9, 4]]) soldier(x + dx, y + dy, u.fl ? '#fff' : '#4f5d3a', BP().ph, u.ang, u.mf && R() < 0.6); hb(u); }
   else if (t === 'mg') {
-    cx.fillStyle = '#a8976c'; cx.beginPath(); cx.arc(x, y + 4, 18, Math.PI, 0); cx.fill(); soldier(x, y + 6, u.fl ? '#fff' : '#4f5d3a', '#2f5f99', u.ang, u.mf); hb(u);
+    cx.fillStyle = '#a8976c'; cx.beginPath(); cx.arc(x, y + 4, 18, Math.PI, 0); cx.fill(); soldier(x, y + 6, u.fl ? '#fff' : '#4f5d3a', BP().ph, u.ang, u.mf); hb(u);
   } else if (t === 'jav') {
-    soldier(x - 6, y + 2, u.fl ? '#fff' : '#4f5d3a', '#2f5f99', u.ang, 0); soldier(x + 6, y, u.fl ? '#fff' : '#4f5d3a', '#2f5f99', u.ang, 0);
+    soldier(x - 6, y + 2, u.fl ? '#fff' : '#4f5d3a', BP().ph, u.ang, 0); soldier(x + 6, y, u.fl ? '#fff' : '#4f5d3a', BP().ph, u.ang, 0);
     cx.save(); cx.translate(x + 6, y); cx.rotate(u.ang + Math.PI / 2); cx.fillStyle = '#39452c'; cx.fillRect(-2.5, -16, 5, 20); if (u.mf) flash(0, -18, 6); cx.restore(); hb(u);
   } else if (t === 'tank') { tankSprite(u, 1, '#5a6b45', '#6d8054', '#1f2a1a', u.ang); hb(u); }
   else if (t === 'ah') {
@@ -318,7 +322,7 @@ export function drawWorld() {
   const an = Math.atan2(M.ay - M.gy, M.ax - M.gx), rc = (M.rc || 0) * 3;
   cx.fillStyle = '#a8976c'; cx.beginPath(); cx.arc(M.gx, M.gy + 4, 26, Math.PI, 0); cx.fill();
   cx.strokeStyle = '#1d2b3d'; cx.lineWidth = 6; cx.beginPath(); cx.moveTo(M.gx, M.gy); cx.lineTo(M.gx + Math.cos(an) * (36 - rc), M.gy + Math.sin(an) * (36 - rc)); cx.stroke();
-  cx.fillStyle = '#4a90e2'; cx.beginPath(); cx.arc(M.gx, M.gy + 6, 13, 0, 7); cx.fill(); cx.fillStyle = '#2f5f99'; cx.beginPath(); cx.arc(M.gx, M.gy + 6, 7, 0, 7); cx.fill();
+  cx.fillStyle = BP().gun; cx.beginPath(); cx.arc(M.gx, M.gy + 6, 13, 0, 7); cx.fill(); cx.fillStyle = '#2f5f99'; cx.beginPath(); cx.arc(M.gx, M.gy + 6, 7, 0, 7); cx.fill();
   if (M.rc > 0.5) flash(M.gx + Math.cos(an) * 40, M.gy + Math.sin(an) * 40, 6);
   for (const p of M.pr) proj(p);
   for (const t of M.tr) { cx.globalAlpha = Math.min(1, t.l * 14); cx.strokeStyle = t.c; cx.lineWidth = t.w; cx.beginPath(); cx.moveTo(t.x1, t.y1); cx.lineTo(t.x2, t.y2); cx.stroke(); }

@@ -1,12 +1,14 @@
 // Map action layer: unit tokens on regions, moving convoys/jets/ships, attack arrows,
 // artillery flashes along fronts, explosions. Pure decoration over the simulation state.
 // Reads: G.S.r[k] {o,p,comp?}, G.B [{side,from,to,t,dur,prog?}], G.moves [{side,kind,from,to,t,dur,units}]
-import { G, WORLD, RG, NB, SEA_SET, HQ, compOf } from '../core/state.js';
+import { G, WORLD, RG, NB, SEA_SET, HQ, MODE, compOf } from '../core/state.js';
 import { on } from '../core/bus.js';
 import { addLayer, addScreenLayer, seaCurve, toScreen } from './mapview.js';
 
 const W = WORLD.w;
 const FC = { A: ['#d4e8ff', '#0f2740'], E: ['#ffd2c8', '#4a120b'], N: ['#e2e6d6', '#2a3024'] };
+const BLUE = ['#d4e8ff', '#0f2740'], RED = ['#ffd2c8', '#4a120b'], RGB = { b: '74,144,226', r: '224,81,59' };
+const pact = () => MODE.id === 'pact';
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---- token slots: points inside each region around its label ----
@@ -132,7 +134,7 @@ function moveDraw(cx, m, PXs, t) {
 let ambT = 0, jetT = 2, last = 0;
 export function initFx() {
   addLayer((cx, V) => {
-    const t = V.t, dt = V.dt, z = V.z; PX = 1 / z;
+    const t = V.t, dt = V.dt, z = V.z; PX = 1 / z; FC.A = pact() ? RED : BLUE; FC.E = pact() ? BLUE : RED;
     if (t - faceT > 1 || !faceT) { refreshFacing(); faceT = t; }
     const view = [V.cam.x - 40, V.cam.y - 40, V.cam.x + V.cw / z + 40, V.cam.y + V.ch / z + 40];
     const inView = (x, y) => x > view[0] && y > view[1] && x < view[2] && y < view[3];
@@ -195,7 +197,7 @@ export function initFx() {
       const [sx, sy] = toScreen(RG[b.to][1], RG[b.to][2]), w = 44, x = sx - w / 2, y = sy - 34;
       const pa = b.side === 'A' ? b.prog : 1 - b.prog;
       cx.fillStyle = 'rgba(10,14,9,.85)'; cx.fillRect(x - 2, y - 2, w + 4, 9);
-      cx.fillStyle = '#4a90e2'; cx.fillRect(x, y, w * pa, 5); cx.fillStyle = '#e0513b'; cx.fillRect(x + w * pa, y, w * (1 - pa), 5);
+      cx.fillStyle = pact() ? '#e0513b' : '#4a90e2'; cx.fillRect(x, y, w * pa, 5); cx.fillStyle = pact() ? '#4a90e2' : '#e0513b'; cx.fillRect(x + w * pa, y, w * (1 - pa), 5);
     }
   });
   on('capture', k => { const [, x, y] = RG[k]; for (let i = 0; i < 6; i++) boom(x + rnd(-20, 20), y + rnd(-15, 15), rnd(0.8, 1.4), '120,190,255'); });
@@ -209,7 +211,7 @@ function arrow(cx, V, b) {
   const [, x1, y1] = RG[b.from], [, x2, y2] = RG[b.to];
   if (Math.abs(x2 - x1) > W / 2) return;
   const z = V.z, prog = Math.max(0, Math.min(1, 1 - b.t / b.dur)), P = curve(x1, y1, x2, y2, 0.2);
-  const end = 0.25 + 0.6 * prog, col = b.side === 'A' ? '74,144,226' : '224,81,59';
+  const end = 0.25 + 0.6 * prog, col = (b.side === 'A') !== pact() ? RGB.b : RGB.r;
   cx.lineCap = 'round'; cx.strokeStyle = 'rgba(10,14,9,.6)'; cx.lineWidth = 10 / z; cx.beginPath();
   for (let i = 0; i <= 20; i++) { const [x, y] = P(end * i / 20); i ? cx.lineTo(x, y) : cx.moveTo(x, y); }
   cx.stroke(); cx.strokeStyle = `rgba(${col},.9)`; cx.lineWidth = 7 / z; cx.stroke();
