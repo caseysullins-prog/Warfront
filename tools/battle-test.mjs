@@ -55,6 +55,7 @@ await p.click('#back'); await p.clock.runFor(300);
 if (await p.locator('#ov').isVisible()) fail('overlay should close');
 // victory dialog (if the capital fell) would cover the map; close it for the next test
 if (await p.locator('#end').isVisible()) await p.click('#again');
+while (await p.locator('.mdl button').count()) { await p.locator('.mdl button').first().click(); await p.clock.runFor(200); }
 
 // ---- 2. lose: hopeless defense, no input ----
 await p.evaluate(() => { const G = window.__warfront; G.S.r.ger.o = 'A'; window.__mini.start({ mode: 'def', reg: 'ger', A: 2, D: 150 }); });
