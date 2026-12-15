@@ -156,18 +156,8 @@ h2{font-size:20px;margin:0 0 6px}
 #mstars i.on{background:var(--y);animation:pop .4s backwards}
 @keyframes pop{from{transform:scale(0) rotate(-40deg)}}
 #mstat{font-size:13px;color:var(--ink)!important}
-/* title */
-#title{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 50% 30%,rgba(26,32,22,.75),rgba(10,13,9,.96) 70%);backdrop-filter:blur(3px);overflow:auto}
-.tt{max-width:420px;width:100%}
-.tt .kick{margin:0;color:var(--a);font:600 14px Oswald,sans-serif;letter-spacing:.3em}
-.tt h1{margin:0;font:700 clamp(54px,17vw,84px)/1 Oswald,Impact,sans-serif;letter-spacing:.04em;color:var(--y);text-shadow:0 4px 0 #5a4a08}
-.tt .tag2{margin:8px 0 18px;color:var(--ink);font-size:16px}
-.how{list-style:none;counter-reset:h;margin:0 0 22px;padding:0;display:grid;gap:10px}
-.how li{counter-increment:h;display:flex;gap:12px;align-items:flex-start;background:rgba(26,32,22,.9);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mu)}
-.how li::before{content:counter(h);flex:none;width:28px;height:28px;border-radius:50%;background:var(--y);color:#141006;font:700 15px Oswald,sans-serif;display:grid;place-items:center}
-.how b{color:var(--ink)}
-.tt .row{flex-direction:column}.tt .btn{width:100%;min-height:52px;font:600 20px Oswald,sans-serif;letter-spacing:.06em;text-transform:uppercase}
-.tt .btn.ghost{background:none;border-color:var(--ln);font-size:16px}
+/* title: main menu styles live in src/ui/mainmenu.js */
+#title{position:fixed;inset:0;z-index:30;background:#0b0f09;overflow:auto;overscroll-behavior:contain}
 .tt .small{text-align:center}
 </style>
 <div id="toast" role="status"></div>
@@ -185,17 +175,7 @@ h2{font-size:20px;margin:0 0 6px}
 <div id="mres" hidden><div class="dlg"><h2 id="mrh"></h2><div id="mstars"><i></i><i></i><i></i></div><p id="mstat"></p><p id="mrp"></p><button class="btn" id="back">Back to the map</button></div></div>
 </div>
 <div id="end" hidden><div class="dlg"><h2 id="eh"></h2><p id="ep"></p><button class="btn" id="again">New campaign</button></div></div>
-<div id="title"><div class="tt">
-<p class="kick">US COMMAND</p><h1>WARFRONT</h1>
-<p class="tag2">The Iron Pact is marching west. Take command, hold the line and roll the front back to Moscow.</p>
-<ol class="how">
-<li><span><b>Tap a region</b> to reinforce it, secure neutral countries, or attack across the red front line.</span></li>
-<li><span><b>Recruit and build</b> in the Army and Base tabs. Every region you hold pays income and earns promotions.</span></li>
-<li><span><b>Lead battles yourself</b>: hold to fire, call in grenades, Javelins and airstrikes. Capture Moscow to win.</span></li>
-</ol>
-<div class="row"><button class="btn hot" id="tgo">Start</button><button class="btn ghost" id="tnew" hidden>New campaign</button></div>
-<p class="small">Prototype. The Iron Pact is a fictional enemy bloc.</p>
-</div></div>
+<div id="title" role="dialog" aria-label="Main menu"><button class="btn hot" id="tgo">Start</button></div>
 
 <script>/*APP*/</script>
 </body>
