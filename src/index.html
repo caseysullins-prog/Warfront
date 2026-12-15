@@ -19,37 +19,68 @@ button{font:inherit}
 </head>
 <body>
 <style>
-.hud{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:#151a12;border-bottom:1px solid var(--ln)}
-.hud h1{margin:0;font-size:22px;color:var(--y)}
-.ab{background:var(--a);color:#06121f;font:700 15px Oswald,sans-serif;padding:6px 8px;border-radius:6px}
-.rk{flex:1 1 150px}.rk b{display:block;font-size:16px;line-height:1.2}.rk small{color:var(--mu);font-size:13px}
-.xp{height:6px;background:var(--ln);border-radius:3px;margin-top:4px;overflow:hidden}.xp i{display:block;height:100%;background:var(--y);width:0;transition:width .3s}
-.st2 b{font-size:21px;display:block;line-height:1.1}.st2 small{color:var(--mu);font-size:13px}
+html,body{height:100%;overflow:clip;overscroll-behavior:none}
+body{position:fixed;inset:0;-webkit-tap-highlight-color:transparent}
+:root{--hud:58px;--tk:26px;--peek:calc(74px + env(safe-area-inset-bottom));--side:400px}
+/* map fills the screen */
+.mapw{position:fixed;inset:0;background:#132029}
+#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.mapctl{position:fixed;right:10px;bottom:calc(var(--peek) + 12px);display:flex;flex-direction:column;gap:8px;z-index:3}
+.mapctl .btn{background:rgba(26,32,22,.88);border-color:var(--ln);font:600 15px Oswald,sans-serif;backdrop-filter:blur(4px)}
+/* top HUD + ticker */
+.hud{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;gap:10px;align-items:center;padding:7px 8px 7px 10px;padding-top:max(7px,env(safe-area-inset-top));background:rgba(16,20,14,.82);backdrop-filter:blur(6px);border-bottom:1px solid rgba(45,54,39,.8)}
+.hud h1{display:none;margin:0;font-size:22px;color:var(--y);letter-spacing:.04em}
+.ab{background:var(--a);color:#06121f;font:700 14px Oswald,sans-serif;padding:5px 7px;border-radius:6px;flex:none}
+.rk{flex:1 1 auto}.rk b{display:block;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rk small{color:var(--mu);font-size:11px;white-space:nowrap}
+.xp{height:5px;background:var(--ln);border-radius:3px;margin-top:3px;overflow:hidden}.xp i{display:block;height:100%;background:var(--y);width:0;transition:width .3s}
+.st2{flex:none;text-align:right}.st2 b{font-size:18px;display:block;line-height:1.1}.st2 small{color:var(--mu);font-size:11px;display:block;white-space:nowrap;max-width:88px;overflow:hidden;text-overflow:ellipsis}
+#fd{color:#9fe3a6}
+#snd{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;background:rgba(34,52,74,.6)}
+#snd svg{width:22px;height:22px}#snd .x{display:none}#snd.off .x{display:inline}#snd.off .w{display:none}
+.ticker{position:fixed;left:0;right:0;top:calc(var(--hud) + env(safe-area-inset-top));z-index:4;height:var(--tk);display:flex;align-items:center;background:rgba(0,0,0,.6);overflow:hidden;font-size:13px;pointer-events:none}
+.ticker b{flex:none;background:var(--e);color:#fff;font:600 12px Oswald,sans-serif;letter-spacing:.08em;padding:0 8px;height:100%;display:grid;place-items:center;z-index:1}
+.ticker div{flex:1;overflow:hidden;white-space:nowrap}
+#tick{display:inline-block;padding-left:100%;animation:tk 30s linear infinite;color:#e6e8dc}
+#tick em{font-style:normal;color:var(--y);font-weight:700}
+@keyframes tk{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){#tick{padding-left:8px}}
+/* bottom sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:6;height:min(62dvh,560px);display:flex;flex-direction:column;background:#151a12;border-top:1px solid var(--ln);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.4);transform:translateY(calc(100% - var(--peek)));transition:transform .28s cubic-bezier(.2,.8,.2,1);overflow:clip;padding-bottom:env(safe-area-inset-bottom)}
+.sheet.open{transform:none}
+.grab{flex:none;height:22px;width:100%;border:0;background:none;display:grid;place-items:center;cursor:pointer;padding:0}
+.grab i{width:44px;height:5px;border-radius:3px;background:#4b5642}
+.tabs{flex:none;display:flex;padding:0 4px;border-bottom:1px solid var(--ln)}
+.tab{flex:1;min-height:48px;border:0;background:none;color:var(--mu);font:600 14px Oswald,sans-serif;letter-spacing:.04em;text-transform:uppercase;border-bottom:3px solid transparent;cursor:pointer;position:relative;padding:0 2px}
+.tab[aria-selected=true]{color:var(--y);border-bottom-color:var(--y)}
+.tab.dot::after{content:"";position:absolute;top:10px;right:12%;width:8px;height:8px;border-radius:50%;background:var(--e)}
+.tab:focus-visible{outline:3px solid var(--y);outline-offset:-3px}
+.panes{flex:1;overflow:auto;overscroll-behavior:contain;padding:12px}
+.pane .box{border:0;background:none;padding:4px 2px}
+#orders:empty::before{content:"Orders will appear here: missions that pay cash and XP.";color:var(--mu);font-size:14px}
+@media (min-width:900px){
+  .hud h1{display:block}.rk{flex:0 1 240px}.st2 small{max-width:none}.hud .sp{flex:1}
+  .mapw{right:var(--side)}.ticker{right:var(--side)}.mapctl{right:calc(var(--side) + 12px);bottom:16px}
+  .sheet{top:var(--hud);left:auto;width:var(--side);height:auto;border-radius:0;border-top:0;border-left:1px solid var(--ln);transform:none;box-shadow:none}
+  .grab{display:none}
+}
 </style>
 <header class="hud">
 <h1>Warfront</h1>
 <span class="ab" id="ab">2LT</span>
 <div class="rk"><b id="rn">Second Lieutenant</b><small id="xpt">0 / 100 XP</small><div class="xp"><i id="xpb"></i></div></div>
+<span class="sp"></span>
 <div class="st2"><b id="fd">$800</b><small id="ic"></small></div>
-<div class="st2"><b id="rc"></b><small>regions held</small></div>
+<div class="st2"><b id="rc"></b><small>regions</small></div>
+<button class="btn" id="snd" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg></button>
 </header>
+<div class="ticker" aria-live="off"><b>LIVE</b><div><span id="tick"></span></div></div>
 
-<style>
-.mapw{position:relative;height:clamp(320px,62vh,760px);background:#132029;border-bottom:1px solid var(--ln)}
-#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-.mapctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
-.mapctl .btn{background:rgba(26,32,22,.88);border-color:var(--ln);font:600 15px Oswald,sans-serif}
-.hint{margin:0;padding:6px 16px;font-size:13px;color:var(--mu);background:#151a12}
-.hint i{display:inline-block;width:18px;height:0;border-top:3px dashed var(--e);vertical-align:middle;margin:0 4px}
-</style>
 <div class="mapw" id="mapw">
-<canvas id="map" role="img" aria-label="World war map. Regions are colored by who controls them."></canvas>
-<div class="mapctl"><button class="btn sq" id="zin" aria-label="Zoom in">+</button><button class="btn sq" id="zout" aria-label="Zoom out">−</button><button class="btn sq" id="zhq" aria-label="Center on HQ">HQ</button></div>
+<canvas id="map" role="img" aria-label="World war map. Blue is yours, red is the Iron Pact, grey is neutral. Tap a region; drag to pan, pinch or scroll to zoom."></canvas>
 </div>
-<p class="hint">Blue is yours, red is the Iron Pact, grey is neutral. <i></i>is the front line. Tap a region; drag to pan, pinch or scroll to zoom.</p>
+<div class="mapctl"><button class="btn sq" id="zin" aria-label="Zoom in">+</button><button class="btn sq" id="zout" aria-label="Zoom out">−</button><button class="btn sq" id="zhq" aria-label="Center on HQ">HQ</button></div>
 
 <style>
-main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 .box{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:16px}
 h2{font-size:20px;margin:0 0 6px}
 .btn{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #3a4a5e;background:#22344a;color:#fff;cursor:pointer;font-weight:600}
@@ -78,39 +109,91 @@ h2{font-size:20px;margin:0 0 6px}
 #log li{padding:6px 0;border-top:1px solid var(--ln);color:var(--mu)}#log li.h{color:var(--ink)}
 #log time{font-variant-numeric:tabular-nums;margin-right:8px;color:var(--mu)}
 .small{font-size:13px;color:var(--mu);margin:12px 0 0}
+#log{max-height:none}
 </style>
-<main>
-<section class="box" id="panel"></section>
-<section class="box"><h2>Base</h2><div id="blds"></div></section>
-<section class="box"><h2>Recruit</h2><div id="units"></div></section>
-<section class="box"><h2>War log</h2><ol id="log"></ol>
+<nav class="sheet" id="sheet" aria-label="Command">
+<button class="grab" id="grab" aria-label="Expand or collapse panel"><i></i></button>
+<div class="tabs" role="tablist">
+<button class="tab" role="tab" data-t="region" aria-selected="true">Region</button>
+<button class="tab" role="tab" data-t="army" aria-selected="false">Army</button>
+<button class="tab" role="tab" data-t="base" aria-selected="false">Base</button>
+<button class="tab" role="tab" data-t="orders" aria-selected="false">Orders</button>
+<button class="tab" role="tab" data-t="log" aria-selected="false">Log</button>
+</div>
+<div class="panes">
+<div class="pane" data-p="region"><section class="box" id="panel"></section></div>
+<div class="pane" data-p="army" hidden><section class="box"><h2>Recruit</h2><div id="units"></div></section></div>
+<div class="pane" data-p="base" hidden><section class="box"><h2>Base</h2><div id="blds"></div></section></div>
+<div class="pane" data-p="orders" hidden><section class="box"><h2>Orders</h2><div id="orders"></div></section></div>
+<div class="pane" data-p="log" hidden><section class="box"><h2>War log</h2><ol id="log"></ol>
 <div class="row"><button class="btn sm" id="reset">New campaign</button></div>
-<p class="small">Prototype. The Iron Pact is a fictional enemy bloc. Progress saves in this browser.</p></section>
-</main>
+<p class="small">Prototype. The Iron Pact is a fictional enemy bloc. Progress saves in this browser.</p></section></div>
+</div>
+</nav>
 
 <style>
-#toast{position:fixed;left:50%;top:84px;transform:translate(-50%,-16px);background:var(--y);color:#141006;font-weight:700;padding:10px 16px;border-radius:8px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;top:calc(var(--hud) + var(--tk) + 10px);transform:translate(-50%,-16px);background:var(--y);color:#141006;font-weight:700;padding:10px 16px;border-radius:8px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+/* personal battle */
 #ov{position:fixed;inset:0;z-index:20;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
-#cv{display:block;width:100%;height:100%}
-.mh{position:absolute;top:0;left:0;right:0;padding:10px 16px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;background:rgba(0,0,0,.55);color:#fff;pointer-events:none;font-size:14px}
-.mh b{font:600 19px Oswald,sans-serif;flex:1 1 100%}
-.hp{flex:1 1 80px;height:10px;background:rgba(255,255,255,.15);border-radius:5px;overflow:hidden}.hp i{display:block;height:100%;background:#7ddc8a}
-.mb{position:absolute;right:16px;bottom:16px}
-#air.ready{background:var(--y);border-color:var(--y);color:#141006}
-#mres,#end{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.65);padding:16px}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+.mh{position:absolute;top:0;left:0;right:0;padding:8px 14px;padding-top:max(8px,env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;background:linear-gradient(rgba(0,0,0,.7),rgba(0,0,0,.35));color:#fff;pointer-events:none;font-size:13px}
+.mh b{font:600 18px Oswald,sans-serif;flex:1 1 100%}
+#mwave{color:var(--y);font-weight:700}
+.hp{flex:1 1 80px;height:10px;background:rgba(255,255,255,.15);border-radius:5px;overflow:hidden}.hp i{display:block;height:100%;background:#7ddc8a;transition:width .15s}
+.wbar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;padding-bottom:max(8px,env(safe-area-inset-bottom));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.75))}
+.wbar .btn{flex:1;position:relative;overflow:hidden;min-height:58px;padding:6px 4px;background:rgba(26,32,22,.92);border-color:#4b5642;font:600 15px Oswald,sans-serif;letter-spacing:.03em}
+.wbar .btn small{font:500 11px Inter,sans-serif;opacity:.8}
+.wbar .btn i{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(240,196,25,.18);pointer-events:none}
+.wbar .btn.on{border-color:var(--y);color:var(--y);box-shadow:inset 0 0 0 1px var(--y)}
+.wbar .btn:disabled{opacity:.55}
+#mres,#end{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.7);padding:16px}
 #end{position:fixed;z-index:40}
-.dlg{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:24px;max-width:360px;text-align:center}
-.dlg h2{font-size:38px;margin:0 0 6px}.dlg p{color:var(--mu)}
+.dlg{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:24px;max-width:360px;width:100%;text-align:center}
+.dlg h2{font-size:40px;margin:0 0 6px;letter-spacing:.04em;text-transform:uppercase}.dlg p{color:var(--mu)}
+#mstars{display:flex;justify-content:center;gap:10px;margin:4px 0 8px}
+#mstars i{width:44px;height:44px;background:#2d3627;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+#mstars i.on{background:var(--y);animation:pop .4s backwards}
+@keyframes pop{from{transform:scale(0) rotate(-40deg)}}
+#mstat{font-size:13px;color:var(--ink)!important}
+/* title */
+#title{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 50% 30%,rgba(26,32,22,.75),rgba(10,13,9,.96) 70%);backdrop-filter:blur(3px);overflow:auto}
+.tt{max-width:420px;width:100%}
+.tt .kick{margin:0;color:var(--a);font:600 14px Oswald,sans-serif;letter-spacing:.3em}
+.tt h1{margin:0;font:700 clamp(54px,17vw,84px)/1 Oswald,Impact,sans-serif;letter-spacing:.04em;color:var(--y);text-shadow:0 4px 0 #5a4a08}
+.tt .tag2{margin:8px 0 18px;color:var(--ink);font-size:16px}
+.how{list-style:none;counter-reset:h;margin:0 0 22px;padding:0;display:grid;gap:10px}
+.how li{counter-increment:h;display:flex;gap:12px;align-items:flex-start;background:rgba(26,32,22,.9);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mu)}
+.how li::before{content:counter(h);flex:none;width:28px;height:28px;border-radius:50%;background:var(--y);color:#141006;font:700 15px Oswald,sans-serif;display:grid;place-items:center}
+.how b{color:var(--ink)}
+.tt .row{flex-direction:column}.tt .btn{width:100%;min-height:52px;font:600 20px Oswald,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.tt .btn.ghost{background:none;border-color:var(--ln);font-size:16px}
+.tt .small{text-align:center}
 </style>
 <div id="toast" role="status"></div>
 <div id="ov" hidden>
 <canvas id="cv"></canvas>
-<div class="mh"><b id="mt"></b><span>Line</span><div class="hp"><i id="mhp"></i></div><span id="mleft"></span><span id="mk"></span><span>Tap enemies to fire</span></div>
-<div class="mb"><button class="btn hot" id="air">Airstrike</button></div>
-<div id="mres" hidden><div class="dlg"><h2 id="mrh"></h2><p id="mrp"></p><button class="btn" id="back">Back to the map</button></div></div>
+<div class="mh"><b id="mt"></b><span id="mwave"></span><span>Line</span><div class="hp"><i id="mhp"></i></div><span id="mleft"></span><span id="mk"></span></div>
+<div class="wbar" id="wbar">
+<button class="btn" data-w="mg">MG<small>Hold</small><i></i></button>
+<button class="btn" data-w="gl">Grenade<small></small><i></i></button>
+<button class="btn" data-w="jav">Javelin<small></small><i></i></button>
+<button class="btn" data-w="air">Airstrike<small></small><i></i></button>
+</div>
+<div id="mres" hidden><div class="dlg"><h2 id="mrh"></h2><div id="mstars"><i></i><i></i><i></i></div><p id="mstat"></p><p id="mrp"></p><button class="btn" id="back">Back to the map</button></div></div>
 </div>
 <div id="end" hidden><div class="dlg"><h2 id="eh"></h2><p id="ep"></p><button class="btn" id="again">New campaign</button></div></div>
+<div id="title"><div class="tt">
+<p class="kick">US COMMAND</p><h1>WARFRONT</h1>
+<p class="tag2">The Iron Pact is marching west. Take command, hold the line and roll the front back to Moscow.</p>
+<ol class="how">
+<li><span><b>Tap a region</b> to reinforce it, secure neutral countries, or attack across the red front line.</span></li>
+<li><span><b>Recruit and build</b> in the Army and Base tabs. Every region you hold pays income and earns promotions.</span></li>
+<li><span><b>Lead battles yourself</b>: hold to fire, call in grenades, Javelins and airstrikes. Capture Moscow to win.</span></li>
+</ol>
+<div class="row"><button class="btn hot" id="tgo">Start</button><button class="btn ghost" id="tnew" hidden>New campaign</button></div>
+<p class="small">Prototype. The Iron Pact is a fictional enemy bloc.</p>
+</div></div>
 
 <script>/*APP*/</script>
 </body>
