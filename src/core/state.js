@@ -17,11 +17,11 @@ export const UK = Object.keys(U);
 export const BL = {
   hq: { n: 'Command HQ', d: '+12 funds per second per level', c: 300, r: 0 },
   barracks: { n: 'Barracks', d: 'Trains infantry. +25% infantry strength per level', c: 250, r: 0 },
-  motor: { n: 'Motor pool', d: 'Builds Abrams tanks. +25% tank strength per level', c: 900, r: 1 },
+  motor: { n: 'Motor pool', d: '', c: 900, r: 1 },
   aa: { n: 'AA defense', d: 'Cuts bomber raid damage by 25% per level', c: 700, r: 1 },
-  arty: { n: 'Artillery park', d: 'Builds HIMARS launchers. +25% per level', c: 1600, r: 2 },
-  air: { n: 'Airfield', d: 'Builds Apache helicopters. +25% per level', c: 2500, r: 3 },
-  drone: { n: 'Drone ops', d: 'Builds Reaper drones. +25% per level', c: 6000, r: 5 },
+  arty: { n: 'Artillery park', d: '', c: 1600, r: 2 },
+  air: { n: 'Airfield', d: '', c: 2500, r: 3 },
+  drone: { n: 'Drone ops', d: '', c: 6000, r: 5 },
 };
 // Abilities: r rank, c cost, cd cooldown (s), f share of enemy strength destroyed, m minimum damage.
 export const ABL = {
@@ -70,20 +70,27 @@ export const MODES = {
     core: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], view: ['usw', 'use', 'uk', 'mos', 'tur', 'sca'], eProd: 1,
     blurb: 'Lead the US-led Allies against the Iron Pact. Capture Moscow to win.',
     intro: 'War has broken out. The Iron Pact is pushing west and you have been handed a US command.',
-    ranks: RANKS.slice(), ab: AB.slice(), units: { inf: 'Infantry squad', tank: 'M1 Abrams', arty: 'HIMARS', heli: 'AH-64 Apache', drone: 'MQ-9 Reaper' }, b2: 'B-2 strike' },
+    ranks: RANKS.slice(), ab: AB.slice(), units: { inf: 'Infantry squad', tank: 'M1A2 Abrams', arty: 'M142 HIMARS', heli: 'AH-64 Apache', drone: 'MQ-9 Reaper' }, b2: 'B-2 strike',
+    short: { inf: 'Inf', tank: 'Abrams', arty: 'HIMARS', heli: 'Apache', drone: 'Reaper', at: 'Javelin' },
+    kind: { inf: 'Infantry', tank: 'Main battle tank', arty: 'Rocket artillery', heli: 'Attack helicopter', drone: 'Strike drone' } },
   pact: { id: 'pact', n: 'Operation Iron Tide', side: 'Iron Pact', p: 'Iron Pact', pp: 'the Iron Pact', e: 'Atlantic Coalition', hq: 'mos', cap: 'use', key: 'warfront3-pact', start: START_PACT,
     core: ['use', 'usm', 'tex', 'usw', 'cne', 'uk'], view: ['ger', 'mos', 'kaz', 'tur', 'sca', 'ukr'], eProd: 0.55, incMul: 2.2,
     blurb: 'Command the Iron Pact from Moscow and break the Atlantic Coalition. Capture the US East Coast to win.',
     intro: 'The Atlantic Coalition has mobilized on every front. You command the Iron Pact from Moscow.',
     ranks: ['Junior Lieutenant', 'Lieutenant', 'Senior Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel', 'Major General', 'Lieutenant General', 'Colonel General'],
     ab: ['JLT', 'LT', 'SLT', 'CPT', 'MAJ', 'LTC', 'COL', 'MG', 'LTG', 'CG'],
-    units: { inf: 'Motor rifle squad', tank: 'Heavy battle tank', arty: 'Rocket artillery', heli: 'Attack helicopter', drone: 'Strike drone' }, b2: 'Strategic bombers' },
+    units: { inf: 'Motor rifle squad', tank: 'T-90M Proryv', arty: 'Tornado-S', heli: 'Ka-52 Alligator', drone: 'S-70 Okhotnik' }, b2: 'Tu-160 strike',
+    short: { inf: 'Rifles', tank: 'T-90M', arty: 'Tornado', heli: 'Ka-52', drone: 'Okhotnik', at: 'Kornet' },
+    kind: { inf: 'Motor rifles', tank: 'Main battle tank', arty: 'Heavy rocket artillery', heli: 'Attack helicopter', drone: 'Stealth strike drone' } },
 };
 export let MODE = MODES.liberty;
 function applyMode(id) {
   MODE = MODES[id] || MODES.liberty; HQ = MODE.hq; CAPITAL = MODE.cap; KEY = MODE.key; MODE.coreSet = new Set(MODE.core);
   RANKS.splice(0, 10, ...MODE.ranks); AB.splice(0, 10, ...MODE.ab);
   for (const u in MODE.units) U[u].n = MODE.units[u]; ABL.b2.n = MODE.b2;
+  const sh = MODE.short; BL.motor.d = `Builds ${sh.tank} tanks. +25% tank strength per level`; BL.arty.d = `Builds ${sh.arty} launchers. +25% per level`;
+  BL.air.d = `Builds ${sh.heli} helicopters. +25% per level`; BL.drone.d = `Builds ${sh.drone} drones. +25% per level`;
+  ABL.b2.d = MODE.id === 'pact' ? 'Strategic bombers: -50% strength' : 'Stealth bombers: -50% strength';
   // USA is always blue and the Iron Pact always red: when you play the Iron Pact, the player's color is red.
   if (typeof document !== 'undefined') document.documentElement.classList.toggle('pact', MODE.id === 'pact');
 }

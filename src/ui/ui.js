@@ -8,8 +8,7 @@ import { zoomAt, centerOn, cam } from '../map/mapview.js';
 
 const $ = s => document.querySelector(s);
 const set = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
-const SHORT = { inf: 'Inf', tank: 'Abrams', arty: 'HIMARS', heli: 'Apache', drone: 'Reaper' };
-const chips = c => UK.filter(u => c[u] >= 0.5).map(u => `<span class="chip">${SHORT[u]} ${Math.round(c[u])}</span>`).join('') || '<span class="mute">No troops</span>';
+const chips = c => UK.filter(u => c[u] >= 0.5).map(u => `<span class="chip">${MODE.short[u]} ${Math.round(c[u])}</span>`).join('') || '<span class="mute">No troops</span>';
 const fl = x => Math.floor(x + 1e-6);
 
 const CSS = `
@@ -43,7 +42,7 @@ function picker(sel) {
 
 function panel() {
   const P = $('#panel'), S = G.S, sel = G.sel;
-  if (!sel) { set(P, '<h2>Command</h2><p class="mute">${MODE.blurb} Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Capture Moscow to win. Drag to pan, pinch or scroll to zoom.</p>'); return; }
+  if (!sel) { set(P, `<h2>Command</h2><p class="mute">${MODE.blurb} Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Drag to pan, pinch or scroll to zoom.</p>`); return; }
   const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: MODE.e, N: 'Neutral' }[r.o];
   let h = `<div class="ph"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}">${own}</span>${r.fort ? ` <span class="tag A">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
   if (r.comp) h += `<div class="chips">${chips(r.comp)}</div>`;
@@ -57,7 +56,7 @@ function panel() {
   for (const m of mv) h += `<p class="mv">${m.side === 'A' ? (m.kind === 'para' ? 'Paratroopers' : 'Your convoy') + ' (' + Math.round(cpow(m.units)) + ')' : MODE.e + ' column (' + Math.round(m.pw) + ')'} arriving in ${Math.ceil(m.t)}s</p>`;
   if (r.o === 'A') {
     const any = UK.filter(k => fl(S.res[k]) > 0 && upw(k)), far = sel !== HQ;
-    h += any.length ? `<p class="lab">Send reserves here${far ? ' (they travel from HQ)' : ''}</p><div class="row">${any.map(k => `<button class="btn sm" data-a="dep" data-u="${k}" data-n="1">+1 ${SHORT[k]}<small>${fl(S.res[k])} ready</small></button>${S.res[k] >= 5 ? `<button class="btn sm" data-a="dep" data-u="${k}" data-n="5">+5</button>` : ''}`).join('')}<button class="btn sm" data-a="depall">Send all</button></div>` : `<p class="mute">No troops in reserve. Recruit some below.</p>`;
+    h += any.length ? `<p class="lab">Send reserves here${far ? ' (they travel from HQ)' : ''}</p><div class="row">${any.map(k => `<button class="btn sm" data-a="dep" data-u="${k}" data-n="1">+1 ${MODE.short[k]}<small>${fl(S.res[k])} ready</small></button>${S.res[k] >= 5 ? `<button class="btn sm" data-a="dep" data-u="${k}" data-n="5">+5</button>` : ''}`).join('')}<button class="btn sm" data-a="depall">Send all</button></div>` : `<p class="mute">No troops in reserve. Recruit some below.</p>`;
     const l = r.fort || 0;
     h += l < FORT.length ? `<div class="row"><button class="btn sm" data-a="fort" ${S.f < FORT[l] ? 'disabled' : ''}>Fortify to level ${l + 1} $${fm(FORT[l])}<small>+30% defense</small></button></div>` : '<p class="mute">Fully fortified.</p>';
   } else if (r.o === 'N') {

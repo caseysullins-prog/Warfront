@@ -30,8 +30,8 @@ export const UT = {
   bunk: { hp: 24, v: 0, r: 270, fi: 0.25, ds: 0.2, da: 0.02, s: 22, hard: 1 },
   rifle: { hp: 6, v: 26, r: 230, fi: 1.1, ds: 0.5, da: 0.08, s: 14, c: 2, n: 'Rifles' },
   mg: { hp: 8, v: 0, r: 250, fi: 0.2, ds: 0.22, da: 0.02, s: 14, sup: 1, c: 3, n: 'MG nest' },
-  jav: { hp: 5, v: 22, r: 340, fi: 4.5, ds: 2, da: 10, s: 13, aa: 1, c: 4, n: 'Javelin' },
-  tank: { hp: 30, v: 17, r: 300, fi: 2.6, ds: 1.6, da: 4, sp: 16, s: 18, arm: 1, c: 6, n: 'Abrams' },
+  jav: { hp: 5, v: 22, r: 340, fi: 4.5, ds: 2, da: 10, s: 13, aa: 1, c: 4, get n() { return MODE.short.at; } },
+  tank: { hp: 30, v: 17, r: 300, fi: 2.6, ds: 1.6, da: 4, sp: 16, s: 18, arm: 1, c: 6, get n() { return MODE.short.tank; } },
   ah: { hp: 12, v: 0, r: 420, fi: 2.4, ds: 2, da: 1.5, s: 15, fly: 1 },
   uav: { hp: 8, v: 0, r: 640, fi: 6, ds: 3, da: 9, s: 12, fly: 1 },
 };
@@ -172,7 +172,7 @@ export function special() {
 }
 export function himars(x, y) {
   for (let i = 0; i < 6; i++) M.pr.push({ k: 'rkt', x0: W / 2 + rr(-60, 60), y0: M.cam + H + 30, x: x + rr(-45, 45), y: y + rr(-35, 35), t: -i * 0.12, T: 0.8 });
-  call('HIMARS AWAY'); emit('mini:shot', { w: 'air' }); emit('mini:himars');
+  call(MODE.short.arty.toUpperCase() + ' AWAY'); emit('mini:shot', { w: 'air' }); emit('mini:himars');
 }
 function land(p) {
   const T = p.tg && UT[p.tg.t];

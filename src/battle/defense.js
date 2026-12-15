@@ -2,6 +2,7 @@
 // 6 slots), announced waves that favor lanes, telegraphed mortars, a heavy-tank boss in wave 3.
 import { M, W, H, R, rr, cl, pick, UT, mk, laneX, banner, call, mortar, boom, tracer, sizeBg, paintGround, road, prop, sandbags, craters, cx, bx } from './kit.js';
 import { emit } from '../core/bus.js';
+import { MODE } from '../core/state.js';
 
 // themes: n name, b lane bias, m spawn weights [inf, veh, heli]
 const TH = [
@@ -47,7 +48,7 @@ export const defense = {
   step(dt) {
     if (M.ph === 'deploy') { if ((M.dt -= dt) <= 0) go(); return; }
     if (M.q > 0 && (M.sp -= dt) <= 0 && M.u.length < 44) { spawn(); M.q--; M.sp = Math.max(0.35, 1.3 - M.D / 80) * rr(0.6, 1.4); }
-    if (!M.q && M.boss === 1) { M.boss = 2; mk('E', 'boss', laneX(1), -40, { hpx: 1 + M.D / 100 }); banner('HEAVY TANK INBOUND', 'Javelins and Abrams on the road', 2); emit('mini:boss', {}); }
+    if (!M.q && M.boss === 1) { M.boss = 2; mk('E', 'boss', laneX(1), -40, { hpx: 1 + M.D / 100 }); banner('HEAVY TANK INBOUND', `${MODE.short.at}s and ${MODE.short.tank}s on the road`, 2); emit('mini:boss', {}); }
     if ((M.mt -= dt) <= 0) {
       M.mt = rr(8, 13) - M.wave; const tg = M.slots.filter(s => s.u && !s.u.dead);
       for (let i = 0; i < 3; i++) { const s = tg.length ? pick(tg) : { x: rr(30, W - 30), y: M.line - 20 }; mortar(cl(s.x + rr(-30, 30), 20, W - 20), s.y + rr(-20, 20)); }

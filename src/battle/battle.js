@@ -2,7 +2,7 @@
 // defense.js ("Hold the Line", mode 'def') and assault.js ("Breakthrough", mode 'atk').
 // startMini({mode:'atk'|'def', reg, A, D, b?, comp?}) — A = your strength, D = enemy strength,
 // comp = optional {inf,tank,arty,heli,drone} committed units. Outcome goes to ledResult() in sim.
-import { G, nm, rank, AB } from '../core/state.js';
+import { G, MODE, nm, rank, AB } from '../core/state.js';
 import { ledResult } from '../core/sim.js';
 import { emit } from '../core/bus.js';
 import { M, W, setM, initKit, sizeKit, cl, rr, WP, UT, mk, common, units, mg, special, himars, boom, setup, cdOf, banner, drawWorld, drawOverlay } from './kit.js';
@@ -64,7 +64,7 @@ export function startMini(o) {
     w: 'mg', fire: 0, sh: 0, hurt: 0, co: null, call: null, jet: null, end: 0, won: null, rk: rank(), last: performance.now(),
     cam: 0, camT: 0, flt: 1, pow: 1 + 0.04 * rank(), sel: null, hx: false, hold: 0, under() {}, onOverrun() {}, lineFire: null, mortarHit: null,
   }));
-  $('#cmd').innerHTML = '<div class="cpb"><i></i><b></b><small></small></div>' + mode.cards.map(k => `<button class="btn" data-c="${k}">${k === 'him' ? 'HIMARS' : UT[k].n}<small></small></button>`).join('');
+  $('#cmd').innerHTML = '<div class="cpb"><i></i><b></b><small></small></div>' + mode.cards.map(k => `<button class="btn" data-c="${k}">${k === 'him' ? MODE.short.arty : UT[k].n}<small></small></button>`).join('');
   for (const b of document.querySelectorAll('#wbar [data-w],#cmd [data-c]')) b._s = null;
   fit(); M.sx = W / 2; M.sy = M.line * 0.5; M.ax = M.sx; M.ay = M.sy + M.cam;
   banner(o.mode === 'atk' ? 'BREAKTHROUGH' : 'HOLD THE LINE', M.mod.n + ': ' + M.mod.d, 2.6);

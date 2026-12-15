@@ -121,7 +121,60 @@ ${[48, 76, 150].map(x => `<circle cx="${x}" cy="88" r="13" fill="#22251a"/><circ
 <path d="M76 68h36l6 3-6 3H76z" fill="#d8d8c8"/><path d="M76 68l-4-3v12l4-3z" fill="#8a8a7a"/><rect x="104" y="68" width="3" height="6" fill="${RED}"/>
 <rect x="50" y="52" width="14" height="4" fill="${mk}"/>${emb(120, 56, 4.5)}`,
   };
-  return `<svg viewBox="0 0 200 112" role="img" aria-label="${U[u].n}">${defs}${S[u]}</svg>`;
+  // Iron Pact gear has its own silhouettes: rounded ERA turret, 8x8 rocket truck, coaxial-rotor gunship, flying-wing drone.
+  const rs = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x}" cy="${y}" r="${r - 1}" fill="${mk}"/>${star(x, y, r * .72)}`;
+  const wheel = (x, r = 9) => `<circle cx="${x}" cy="94" r="${r}" fill="#1c1f15"/><circle cx="${x}" cy="94" r="${r * .55}" fill="#3e4330"/><circle cx="${x}" cy="94" r="${r * .2}" fill="${D}"/>`;
+  const SP = {
+    inf: `${shadow(100, 60)}
+<g opacity=".5"><path d="M18 86l8-14h44l10 10v8H18z" fill="${base[1]}"/><path d="M30 72l4-6h22l4 6z" fill="${base[2]}"/><path d="M44 66v-5h10" stroke="#22251a" stroke-width="2"/>${[30, 46, 62].map(x => `<circle cx="${x}" cy="92" r="6" fill="#1c1f15"/>`).join('')}</g>
+<path d="M90 104l6-30h12l4 14 10 16h-9l-8-12-5 12z" fill="${base[2]}"/><path d="M96 74h12l2 10H94z" fill="${P}"/>
+<path d="M86 46q14-7 26 1l2 29H88z" fill="${P}"/><path d="M89 50h22v20H89z" fill="${base[2]}" opacity=".55"/>${[91, 98, 105].map(x => `<rect x="${x}" y="54" width="5" height="9" rx="1" fill="${base[1]}"/>`).join('')}
+<path d="M82 46q-6 2-6 12v14h10V48z" fill="${base[2]}"/>
+<rect x="104" y="48" width="7" height="6" fill="${mk}"/>
+<circle cx="101" cy="38" r="7" fill="#c89a72"/><path d="M91 38q0-13 11-13 11 0 12 12l1 4h-4l-1-3H93v3h-3z" fill="${P}"/><path d="M93 33q4-2 8 1M100 30q4-2 9 1" stroke="${base[2]}" stroke-width="1.6"/>
+<path d="M95 41h10" stroke="#3b2a1d" stroke-width="1.5"/>
+<path d="M66 60h40l4-2h22l3 2-3 3H70z" fill="#22251a"/><path d="M66 60l-6 5h8l4-4z" fill="#22251a"/><path d="M114 63q3 5 1 11h5q2-6-1-11z" fill="#2c2f22"/><path d="M134 60h12" stroke="#22251a" stroke-width="2"/>
+<path d="M90 60l14-2 10 4-4 4-16-2z" fill="${base[1]}"/><circle cx="112" cy="62" r="3" fill="#c89a72"/>`,
+    tank: `${shadow(100, 82)}
+<rect x="24" y="82" width="152" height="22" rx="11" fill="#1c1f15"/>${[44, 66, 88, 110, 132, 154].map(x => wheel(x, 9.5)).join('')}<circle cx="32" cy="90" r="6" fill="#33382a"/><circle cx="168" cy="88" r="6" fill="#33382a"/>
+<path d="M18 82l10-18h144l14 12-6 6z" fill="${P}"/><path d="M28 64h144" stroke="#fff" stroke-opacity=".18"/>
+<rect x="34" y="68" width="132" height="13" fill="${base[1]}"/>${[34, 50, 66, 82, 98, 114, 130, 146].map(x => `<rect x="${x + 1}" y="69" width="14" height="11" fill="${P}" stroke="${D}" stroke-width=".8"/>`).join('')}
+<path d="M60 64q2-14 34-18h30q20 2 26 10l2 8z" fill="${P}"/><path d="M78 50q14-4 44-4" stroke="#fff" stroke-opacity=".22"/>
+<path d="M126 50l22 4 6 10h-24z" fill="${base[1]}" stroke="${D}" stroke-width=".8"/><path d="M134 52l-4 12M144 54l-4 10" stroke="${D}" stroke-width=".8"/>
+<path d="M50 52v12M56 51v13M62 50v14M46 54h18M46 59h18" stroke="#2a2d1f" stroke-width="1.4"/>
+<rect x="150" y="53" width="46" height="4.5" rx="2" fill="${base[2]}"/><rect x="158" y="52" width="14" height="6.5" rx="2" fill="${base[1]}"/><rect x="192" y="52.5" width="5" height="5.5" fill="${base[2]}"/>
+<rect x="92" y="38" width="18" height="8" rx="3" fill="${base[1]}"/><path d="M104 40h18" stroke="${D}" stroke-width="2"/><rect x="114" y="40" width="9" height="6" rx="1" fill="#33382a"/><circle cx="119" cy="43" r="2" fill="${GL}"/>
+${[0, 1, 2].map(i => `<circle cx="${134 + i * 5}" cy="${50 - i}" r="2" fill="#33382a"/>`).join('')}
+${rs(84, 56, 6)}`,
+    arty: `${shadow(100, 84)}
+<rect x="22" y="76" width="160" height="7" fill="#22251a"/>
+<path d="M146 46h26q6 0 8 6l4 24h-38z" fill="${P}"/><path d="M152 50h20l4 12h-24z" fill="${GL}"/><path d="M146 70h38" stroke="${D}" stroke-width="1.5"/>
+<path d="M136 52h10v24h-10z" fill="${base[1]}"/><rect x="138" y="56" width="6" height="2" fill="${D}"/><rect x="138" y="61" width="6" height="2" fill="${D}"/>
+<path d="M24 60h112v16H24z" fill="${base[1]}"/><rect x="24" y="60" width="112" height="3" fill="${base[2]}"/>
+<g transform="rotate(-16 40 60)"><rect x="34" y="36" width="104" height="22" rx="2" fill="${P}" stroke="${D}" stroke-width="1.2"/>${[0, 1, 2, 3].map(r => `<path d="M34 ${41 + r * 5}h104" stroke="${D}" stroke-width=".8" opacity=".6"/>`).join('')}
+<rect x="136" y="35" width="6" height="24" rx="1" fill="${base[2]}"/>${[0, 1, 2, 3].map(r => [0, 1, 2].map(c => `<circle cx="${139}" cy="${39 + r * 5.3}" r="1.9" fill="${D}"/>`).join('')).join('')}</g>
+<path d="M40 60l16-14h8l-12 14z" fill="${base[2]}"/><rect x="30" y="64" width="14" height="10" fill="${base[2]}"/>
+<path d="M162 14l20-10" stroke="#d8d8c8" stroke-width="4" stroke-linecap="round"/><path d="M184 3l6-2-4 5z" fill="#e0513b"/><ellipse cx="156" cy="18" rx="11" ry="5" fill="${FL}" transform="rotate(-26 156 18)"/>
+${rs(110, 68, 5)}
+${[40, 62, 106, 128, 160].map(x => wheel(x, 10)).join('')}`,
+    heli: `${shadow(100, 52)}
+<path d="M16 22h170M22 32h164" stroke="#2a2d1f" stroke-width="3" stroke-linecap="round"/><rect x="98" y="20" width="6" height="22" fill="#2a2d1f"/><rect x="94" y="26" width="14" height="4" rx="1" fill="#3a3e2c"/><rect x="94" y="36" width="14" height="4" rx="1" fill="#3a3e2c"/>
+<path d="M58 60q2-18 30-20h36q26 0 34 14l10 4q-2 14-28 16H84q-24 0-26-14z" fill="${P}"/><path d="M88 42h36" stroke="#fff" stroke-opacity=".2"/>
+<path d="M126 44q22 0 30 12q-10 4-30 2z" fill="${GL}"/><path d="M132 47q14 1 20 8" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>
+<path d="M60 56L18 52l-6-6 6-2 44 6z" fill="${P}"/><path d="M14 30l8 16-6 2-8-16zM14 30h6l4 14h-6z" fill="${P}"/><path d="M10 60l8-12 4 2-6 12z" fill="${P}"/>
+<path d="M150 64l18 6" stroke="${D}" stroke-width="3"/><rect x="138" y="62" width="10" height="6" rx="2" fill="#33382a"/>
+<path d="M84 64h40" stroke="${base[2]}" stroke-width="5" stroke-linecap="round"/><rect x="84" y="68" width="10" height="8" rx="2" fill="#33382a"/><rect x="110" y="68" width="10" height="8" rx="2" fill="#33382a"/>${[86, 89, 92].map(x => `<circle cx="${x}" cy="72" r="1.2" fill="${D}"/>`).join('')}
+<path d="M96 76v14M146 74v16M40 56v12" stroke="#22251a" stroke-width="2.5"/><circle cx="96" cy="92" r="5" fill="#22251a"/><circle cx="146" cy="92" r="5" fill="#22251a"/><circle cx="40" cy="70" r="3.5" fill="#22251a"/>
+${rs(74, 56, 5.5)}`,
+    drone: `<ellipse cx="96" cy="104" rx="64" ry="5" fill="#000" opacity=".3"/>
+<path d="M184 56L66 10l-6 8 30 22-22 4 22 8-22 8 30 22-6 8z" fill="#3f454a" stroke="#22272a" stroke-width="1.2"/>
+<path d="M184 56L66 10l-6 8 30 22-22 4" fill="none" stroke="#fff" stroke-opacity=".18"/>
+<path d="M184 56q-30-10-70-6-26 2-38 6 12 4 38 6 40 4 70-6z" fill="#4c5358"/><path d="M150 52q-16-2-30 0" stroke="#22272a" stroke-width="1.2"/>
+<ellipse cx="160" cy="56" rx="7" ry="2.6" fill="#22272a"/><rect x="74" y="54" width="10" height="4" rx="1" fill="#1b1f22"/><ellipse cx="72" cy="56" rx="5" ry="3" fill="${FL}" opacity=".7"/>
+${rs(110, 30, 5)}${rs(110, 82, 5)}`,
+  };
+  const T = side === 'pact' ? SP : S;
+  return `<svg viewBox="0 0 200 112" role="img" aria-label="${U[u].n}">${defs}${T[u]}</svg>`;
 }
 
 // ---------- render ----------
@@ -134,7 +187,7 @@ function render() {
     return `<button class="mm-c" data-m="${md.id}" aria-pressed="${md.id === sel}" style="--fc:${sd.c};--ec:${sd.fc}"><div class="hd"><b>${md.n}</b><span class="sd">${md.side}</span></div>
 <p>${md.blurb}</p><div class="sv"><span class="vs">vs <em>${sd.foe}</em></span><span><i class="${s ? 'on' : ''}"></i>${s ? (s.won ? 'Victory' : 'In progress') + ` · ${s.rank} · ${s.own} regions · ${mins(s.t)}` : 'No save yet'}</span></div></button>`;
   }).join('') + `<div class="mm-c lock" aria-disabled="true"><div class="hd"><b>World Conquest</b>${lock}</div><p>Pick any nation and conquer the globe. Coming soon.</p></div>`;
-  const units = UK.map(u => `<div class="mm-u"><div style="padding:0">${art(u, sel)}</div><div><small>${['Infantry', 'Main battle tank', 'Rocket artillery', 'Attack helicopter', 'Strike drone'][UK.indexOf(u)]}</small><b>${U[u].n}</b>
+  const units = UK.map(u => `<div class="mm-u"><div style="padding:0">${art(u, sel)}</div><div><small>${m.kind[u]}</small><b>${U[u].n}</b>
 <div class="st3"><span>Cost <em>$${U[u].c}</em></span><span>Strength <em>${U[u].p}</em></span></div><div class="pw"><i style="width:${Math.round(100 * Math.sqrt(U[u].p / 32))}%"></i></div></div></div>`).join('');
   title.innerHTML = `<div class="mm" style="--fc:${fc}"><div class="mm-hero"><canvas id="mmc" aria-hidden="true"></canvas><div class="mm-logo"><p>${m.side === 'USA' ? 'US COMMAND' : 'IRON PACT COMMAND'}</p><h1>WARFRONT</h1><div class="bar"><i style="background:${BLUE}"></i><i style="background:#f0c419"></i><i style="background:${RED}"></i></div></div></div>
 <h2>Select campaign</h2><div class="mm-camps">${camps}</div>
