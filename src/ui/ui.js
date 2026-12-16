@@ -46,6 +46,7 @@ function panel() {
   const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: MODE.e, N: 'Neutral' }[r.o];
   let h = `<div class="ph o${r.o}"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}"><i></i>${own}</span>${r.fort ? ` <span class="tag F">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
   if (r.comp) h += `<div class="chips">${chips(r.comp)}</div>`;
+  if (S.pick) { set(P, h + (r.o === 'N' ? `<p class="mute">Your nation starts here with 25 troops. Neutral strength nearby decides how hard the early game is.</p><button class="btn gold blk" data-a="found">Establish HQ here</button>` : `<p class="mute">Held by the ${MODE.e}. Pick a neutral region to found your nation.</p>`)); return; }
   if (bt) {
     const al = bt.side === 'A', ap = Math.round(bt.atk), dp = Math.round(bt.def ?? r.p), w = Math.round((al ? bt.prog : 1 - bt.prog) * 100);
     h += `<div class="alert">${al ? 'Your assault is under way' : 'Under attack from ' + nm(bt.from)} · ${Math.ceil(bt.t)}s left
@@ -124,6 +125,11 @@ function promoted(r) {
 }
 function awayCheck(sec) {
   if (sec < 60 || G.over || !G.S.t) return;
+  if (MODE.all) { // World Conquest: the war went on without you
+    const w = A.catchUp(sec), h = Math.round(w.sec / 3600 * 10) / 10;
+    modal(`<h2>While you were away…</h2><p>You were gone ${Math.round(sec / 3600) >= 1 ? Math.round(sec / 3600) + ' h' : Math.round(sec / 60) + ' min'}; ${h >= 1 ? h + ' h' : Math.round(w.sec / 60) + ' min'} of war went on. Your HQ held and your regions dug in.</p><p class="big">${w.gained >= 0 ? '+' : ''}${w.gained} regions</p><p class="mute">Funds ${w.cash >= 0 ? '+' : '-'}$${fm(Math.abs(w.cash))}</p>`, [['Back to command', () => {}, 'gold']]);
+    return;
+  }
   const a = A.awayPay(sec), m = Math.round(Math.min(sec, 7200) / 60);
   modal(`<h2>While you were away…</h2><p>The front held for ${m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'}. Your regions kept paying in.</p><p class="big">$${fm(a)}</p>`,
     [['Collect', () => { G.S.f += a; emit('offline', a); }, 'gold']]);
@@ -161,6 +167,7 @@ export function initUI() {
     else if (a === 'fort') A.fortify(sel);
     else if (a === 'ab') A.ability(t.dataset.t, sel);
     else if (a === 'auto') { A.assault(sel, true, G.useSrc ? A.src(sel) : null); G.useSrc = false; }
+    else if (a === 'found') { if (A.found(sel)) centerOn(sel); }
     else if (a === 'lead' || a === 'qlead') { const o = A.assault(sel, false, G.useSrc ? A.src(sel) : null); G.useSrc = false; if (o) cinematic(sel, 'atk', () => (a === 'lead' ? startTac : startMini)(o)); }
     else if (a === 'def' || a === 'qdef') { const b = busy(sel); if (b && b.side === 'E') { const o = { mode: 'def', reg: sel, A: G.S.r[sel].p, D: b.atk, b, comp: G.S.r[sel].comp }; G.paused = true; cinematic(sel, 'def', () => (a === 'def' ? startTac : startMini)(o)); } }
     save(); renderUI();

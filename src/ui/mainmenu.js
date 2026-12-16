@@ -2,12 +2,12 @@
 // USA / Allies are always blue and the Iron Pact always red here, whichever side you play.
 import { art } from './unitart.js';
 import { G, U, UK, MODES, MODE, RXP, setMode } from '../core/state.js';
-import { reset } from '../core/sim.js';
+import { reset, log } from '../core/sim.js';
 import { emit } from '../core/bus.js';
 import { openMenu } from './menu.js';
 
 const BLUE = '#4a90e2', RED = '#e0513b';
-const SIDE = { liberty: { c: BLUE, tag: 'United States', foe: 'Iron Pact', fc: RED }, pact: { c: RED, tag: 'Iron Pact', foe: 'Atlantic Coalition', fc: BLUE } };
+const SIDE = { liberty: { c: BLUE, tag: 'United States', foe: 'Iron Pact', fc: RED }, pact: { c: RED, tag: 'Iron Pact', foe: 'Atlantic Coalition', fc: BLUE }, world: { c: BLUE, tag: 'Your nation', foe: 'Iron Pact', fc: RED } };
 const $ = s => document.querySelector(s);
 const title = $('#title');
 
@@ -43,7 +43,7 @@ st.textContent = `
 .mm-c .sv{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:#c9cfb8;text-shadow:0 1px 2px #000}.mm-c .sv span{display:inline-flex;align-items:center;gap:5px}
 .mm-c .sv i{width:8px;height:8px;border-radius:50%;background:#5e6a52}.mm-c .sv i.on{background:#7ddc8a;box-shadow:0 0 6px #7ddc8a}
 .mm-c .vs{font-size:12px;color:#a3ab98}.mm-c .vs em{font-style:normal;font-weight:700;color:var(--ec)}
-.mm-c.lock{cursor:default;opacity:.6;--fc:#5e6a52;border-style:dashed}.mm-c.lock svg{width:18px;height:18px;flex:none}
+
 .mm-act{display:grid;gap:8px;margin-top:16px}
 .mm-act .btn{width:100%;min-height:52px;font:600 19px Oswald,sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .mm-act #tgo{min-height:62px;font-size:24px;letter-spacing:.12em;color:#fff;background:linear-gradient(color-mix(in srgb,var(--fc) 82%,#fff),var(--fc) 45%,color-mix(in srgb,var(--fc) 72%,#000));border:1px solid color-mix(in srgb,var(--fc) 60%,#fff);border-radius:10px;box-shadow:0 5px 0 color-mix(in srgb,var(--fc) 45%,#000),0 12px 24px rgba(0,0,0,.5);text-shadow:0 2px 3px rgba(0,0,0,.45)}
@@ -82,19 +82,18 @@ const mins = t => t < 3600 ? Math.floor(t / 60) + ' min' : (t / 3600).toFixed(1)
 
 // ---------- render ----------
 let sel = MODE.id, confirmNew = 0, how = false, ct = 0;
-const lock = '<svg viewBox="0 0 24 24" fill="#a3ab98"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>';
 function render() {
   const fc = SIDE[sel].c, m = MODES[sel], i = info(m);
   const camps = Object.values(MODES).map(md => {
     const s = info(md), sd = SIDE[md.id] || SIDE.liberty;
     return `<button class="mm-c" data-m="${md.id}" aria-pressed="${md.id === sel}" style="--fc:${sd.c};--ec:${sd.fc}"><span class="bgart" aria-hidden="true">${art('tank', SIDE[md.id] ? md.id : 'liberty')}</span><div class="hd"><b>${md.n}</b><span class="sd">${md.side}</span></div>
 <p>${md.blurb}</p><div class="sv"><span class="vs">vs <em>${sd.foe}</em></span><span><i class="${s ? 'on' : ''}"></i>${s ? (s.won ? 'Victory' : 'In progress') + ` · ${s.rank} · ${s.own} regions · ${mins(s.t)}` : 'No save yet'}</span></div></button>`;
-  }).join('') + `<div class="mm-c lock" aria-disabled="true"><div class="hd"><b>World Conquest</b>${lock}</div><p>Pick any nation and conquer the globe. Coming soon.</p></div>`;
+  }).join('');
   const pmax = Math.max(...UK.map(k => U[k].p)), cmax = Math.max(...UK.map(k => U[k].c));
   const units = UK.map(u => `<div class="mm-u"><span class="tag">${m.kind[u]}</span><div class="pic">${art(u, sel)}</div><div class="inf"><b>${U[u].n}</b>
 <div class="row"><span>Strength</span><div class="pw"><i style="width:${Math.round(100 * Math.sqrt(U[u].p / pmax))}%"></i></div><em>${U[u].p}</em></div>
 <div class="row"><span>Cost</span><div class="pw"><i style="--bc:#f0c419;width:${Math.round(100 * Math.sqrt(U[u].c / cmax))}%"></i></div><em>$${U[u].c}</em></div></div></div>`).join('');
-  title.innerHTML = `<div class="mm" style="--fc:${fc}"><div class="mm-hero"><canvas id="mmc" aria-hidden="true"></canvas><div class="mm-logo"><p>${m.side === 'USA' ? 'US COMMAND' : 'IRON PACT COMMAND'}</p><h1>WARFRONT</h1><small>Global strategy command</small><div class="bar"><i style="background:${BLUE}"></i><i style="background:#f0c419"></i><i style="background:${RED}"></i></div></div></div>
+  title.innerHTML = `<div class="mm" style="--fc:${fc}"><div class="mm-hero"><canvas id="mmc" aria-hidden="true"></canvas><div class="mm-logo"><p>${m.side === 'USA' ? 'US COMMAND' : m.side === 'Iron Pact' ? 'IRON PACT COMMAND' : 'WORLD COMMAND'}</p><h1>WARFRONT</h1><small>Global strategy command</small><div class="bar"><i style="background:${BLUE}"></i><i style="background:#f0c419"></i><i style="background:${RED}"></i></div></div></div>
 <h2>Select campaign</h2><div class="mm-camps">${camps}</div>
 <div class="mm-act"><button class="btn" id="tgo">${i ? 'Continue' : 'Start'} <span style="opacity:.75;font-size:15px">· ${m.n.replace('Operation ', '')}</span></button>
 <div class="two"><button class="btn${confirmNew ? ' warn' : ''}" data-a="new">${confirmNew ? 'Tap to confirm' : 'New campaign'}</button><button class="btn" data-a="load">Load game</button><button class="btn" data-a="how" aria-expanded="${how}">How to play</button></div>
@@ -107,7 +106,7 @@ ${how ? `<div class="mm-how"><ol><li><b>Tap a region</b> to reinforce it, secure
 const go = () => { title.hidden = true; G.paused = false; };
 title.addEventListener('click', e => {
   const c = e.target.closest('[data-m]'), b = e.target.closest('[data-a],#tgo');
-  if (c) { if (c.dataset.m !== sel) { sel = c.dataset.m; setMode(sel); emit('change'); confirmNew = 0; render(); } return; }
+  if (c) { if (c.dataset.m !== sel) { sel = c.dataset.m; if (!setMode(sel)) log(MODE.intro, 1); emit('change'); confirmNew = 0; render(); } return; }
   if (!b) return;
   if (b.id === 'tgo') { if (MODE.id !== sel) { setMode(sel); emit('change'); } go(); return; }
   const a = b.dataset.a;

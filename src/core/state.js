@@ -57,6 +57,7 @@ const START_PACT = {
   use: ['E', 60], usm: ['E', 20], tex: ['E', 18], usw: ['E', 18], ala: ['E', 10], cnw: ['E', 10], cne: ['E', 12],
   uk: ['E', 18], fra: ['E', 18], ibe: ['E', 12], ger: ['E', 22], ita: ['E', 14], sca: ['E', 16], jpn: ['E', 16], aus: ['E', 10], ...BIG_NEUTRALS,
 };
+const START_WORLD = { mos: ['E', 60], vol: ['E', 30], sib: ['E', 22], rfe: ['E', 22], kaz: ['E', 25], mng: ['E', 18], ...BIG_NEUTRALS };
 export const START = {
   use: ['A', 20], usm: ['A', 8], tex: ['A', 8], usw: ['A', 8], ala: ['A', 8], cnw: ['A', 6], cne: ['A', 6],
   uk: ['A', 10], fra: ['A', 10], ibe: ['A', 7], ger: ['A', 12], ita: ['A', 8], sca: ['A', 12], jpn: ['A', 10], aus: ['A', 6],
@@ -83,9 +84,15 @@ export const MODES = {
     short: { inf: 'Rifles', tank: 'T-90M', arty: 'Tornado', heli: 'Ka-52', drone: 'Okhotnik', at: 'Kornet' },
     kind: { inf: 'Motor rifles', tank: 'Main battle tank', arty: 'Heavy rocket artillery', heli: 'Attack helicopter', drone: 'Stealth strike drone' } },
 };
+// World Conquest: same engine; you found your nation in any free region and take the world, slowly.
+MODES.world = { ...MODES.liberty, id: 'world', n: 'World Conquest', side: 'Free', p: 'your nation', pp: 'your nation', key: 'warfront3-world', start: START_WORLD, hq: null,
+  view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], eProd: 0.3, incMul: 3, eGap: 360, all: 1,
+  blurb: 'Found your nation in any free region and take the whole world. A long war: the world keeps moving while you are away.',
+  intro: 'Choose where your nation begins. Tap any free region, then Establish HQ.' };
 export let MODE = MODES.liberty;
+export const setHQ = k => { HQ = k; };
 function applyMode(id) {
-  MODE = MODES[id] || MODES.liberty; HQ = MODE.hq; CAPITAL = MODE.cap; KEY = MODE.key; MODE.coreSet = new Set(MODE.core);
+  MODE = MODES[id] || MODES.liberty; HQ = MODE.hq || 'use'; CAPITAL = MODE.cap; KEY = MODE.key; MODE.coreSet = new Set(MODE.core);
   RANKS.splice(0, 10, ...MODE.ranks); AB.splice(0, 10, ...MODE.ab);
   for (const u in MODE.units) U[u].n = MODE.units[u]; ABL.b2.n = MODE.b2;
   const sh = MODE.short; BL.motor.d = `Builds ${sh.tank} tanks. +25% tank strength per level`; BL.arty.d = `Builds ${sh.arty} launchers. +25% per level`;
@@ -102,7 +109,7 @@ export function fresh() {
     const s = MODE.start[k]; r[k] = { o: s ? s[0] : 'N', p: s ? s[1] : 14 + Math.round(Math.random() * 10) };
     if (r[k].o === 'A') r[k].comp = { ...ZERO(), inf: r[k].p };
   }
-  return { v: 3, mode: MODE.id, f: 800, xp: 0, t: 0, nx: 40, na: 12, nr: 150, ne: 8, b: { hq: 1, barracks: 1, motor: 0, aa: 0, arty: 0, air: 0, drone: 0 },
+  return { v: 3, mode: MODE.id, pick: MODE.all ? 1 : 0, f: 800, xp: 0, t: 0, nx: 40, na: 12, nr: 150, ne: 8, b: { hq: 1, barracks: 1, motor: 0, aa: 0, arty: 0, air: 0, drone: 0 },
     res: { ...ZERO(), inf: 10 }, r, log: [], cd: { air: 0, para: 0, missile: 0, b2: 0 }, ord: [], sup: 180, won: 0, ts: Date.now() };
 }
 
@@ -123,12 +130,13 @@ export const save = () => { try { G.S.ts = Date.now(); localStorage.setItem(KEY,
 // moves: things travelling [{side, kind:'convoy'|'reinf'|'para'|'bomber', from, to, t, dur, units, pw?, at?, ab?}]
 const L0 = load();
 export const G = { S: L0 || fresh(), B: (L0 && L0.bt) || [], moves: (L0 && L0.mv) || [], sel: null, force: ZERO(), paused: false, over: false, away: false };
-delete G.S.bt; delete G.S.mv;
+delete G.S.bt; delete G.S.mv; if (G.S.hq) HQ = G.S.hq;
 // Switch game mode: loads that mode's autosave (or a fresh campaign). Callers emit 'change'.
 export function setMode(id) {
   if (MODE.id !== id) save();
   applyMode(id); try { localStorage.setItem(MODE_KEY, MODE.id); } catch (e) { /* ignore */ }
   const s = load(); G.S = s || fresh(); G.B = (s && s.bt) || []; G.moves = (s && s.mv) || []; delete G.S.bt; delete G.S.mv;
+  if (G.S.hq) HQ = G.S.hq;
   G.sel = null; G.force = ZERO(); G.over = false; return !!s;
 }
 

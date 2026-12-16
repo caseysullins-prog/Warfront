@@ -1,7 +1,7 @@
 // Simulation: economy, attrition battles, enemy + allied AI, travel, abilities, orders. No DOM here.
 import { G, U, UK, BL, ABL, RANKS, NB, HQ, CAPITAL, ZERO, FORT, INC, fresh, save, rank, upw, inc, nm, cpow, odds, busy, cnt,
-  scale, addc, sync, hit, mix, travel, front, hops, fm, MODE } from './state.js';
-import { emit } from './bus.js';
+  scale, addc, sync, hit, mix, travel, front, hops, fm, MODE, TOTAL, setHQ } from './state.js';
+import { emit, mute } from './bus.js';
 
 // ---- tuning (tools/balance.mjs runs whole campaigns to pick these) ----
 export const T = {
@@ -28,7 +28,7 @@ const DB = { A: 1.25, E: 1.15, N: 1.25 };
 const keep = k => k === CAPITAL ? 40 + G.S.t / 6 : 4;
 
 // Defense multiplier of a region (terrain + fortifications + capital).
-export const defb = k => { const r = G.S.r[k]; return DB[r.o] * (1 + 0.3 * (r.fort || 0)) * (k === CAPITAL && r.o === 'E' ? 1.5 : 1); };
+export const defb = k => { const r = G.S.r[k]; return DB[r.o] * (G.ff && r.o === 'A' ? 2 : 1) * (1 + 0.3 * (r.fort || 0)) * (k === CAPITAL && r.o === 'E' ? 1.5 : 1); };
 // Win chance estimate shown in the UI (square law: attacker needs A > D * sqrt(defense)).
 export const chance = (a, k) => odds(a, G.S.r[k].p * Math.sqrt(defb(k)) * 1.1);
 
@@ -40,9 +40,10 @@ function capture(k, comp, d0, how) {
   log(`${ai ? 'Local forces retook' : 'Captured'} ${nm(k)} (+$${loot})`, 1); toast(nm(k) + ' captured!'); emit('capture', k);
   prog('cap', 1, k);
   if (!ai) emit('capture:choice', k);
-  if (k === CAPITAL && !G.S.won) end(true);
+  if (!G.S.won && (MODE.all ? cnt('A') === TOTAL : k === CAPITAL)) end(true);
 }
 export function fall(k, p) {
+  if (G.ff && k === HQ) { G.S.r[k].p = Math.max(G.S.r[k].p, 10); return; } // away cushion: the HQ always holds
   const r = G.S.r[k], was = r.o; r.o = 'E'; r.p = Math.max(3, p); delete r.comp; r.fort = 0;
   if (was === 'A') { log(nm(k) + ' fell to the ' + MODE.e, 1); toast(nm(k) + ' has fallen!'); } else log('The ' + MODE.e + ' seized ' + nm(k), 1);
   emit('fall', k);
@@ -124,6 +125,7 @@ const eTargeted = n => G.B.some(b => b.to === n && b.side === 'E') || G.moves.so
 function eOffensive() {
   const S = G.S, want = Math.min(4, 1 + Math.floor(S.t / T.offT));
   if (G.B.filter(b => b.side === 'E').length + G.moves.filter(m => m.side === 'E' && m.kind === 'convoy').length >= want) return;
+  if (MODE.eGap && S.t < (S.eg || 0)) return; // slow campaigns: minimum seconds between new offensives
   let best = null, bs = 0;
   for (const k in S.r) {
     const r = S.r[k], av = (r.p - keep(k)) * 0.7; if (r.o !== 'E' || av < 6) continue;
@@ -135,7 +137,7 @@ function eOffensive() {
   }
   if (!best || bs < T.eOdds) return;
   const [k, n] = best, src = S.r[k], pw = (src.p - keep(k)) * 0.7; src.p -= pw;
-  send('E', 'convoy', k, n, mix(pw), { pw });
+  send('E', 'convoy', k, n, mix(pw), { pw }); if (MODE.eGap) S.eg = S.t + MODE.eGap;
   if (S.r[n].o === 'A') log(`${MODE.e} forces massing toward ${nm(n)}`, 1);
 }
 // Rear regions stream reinforcements toward the front.
@@ -213,7 +215,7 @@ export function prog(type, x, k) {
 
 // ---- main loop: one simulation step of dt seconds ----
 export function tick(dt) {
-  if (G.paused || G.hold || G.over || G.away) return;
+  if (G.paused || G.hold || G.over || G.away || G.S.pick) return;
   const S = G.S; S.t += dt; S.f += inc() * dt; S.sup = Math.max(0, S.sup - dt);
   for (const a in S.cd) S.cd[a] = Math.max(0, S.cd[a] - dt);
   // ramps with time, plus a last-stand boost when the Pact is down to its last regions
@@ -318,6 +320,19 @@ export const A = {
   },
   supplyAmt: () => Math.round(inc() * 60),
   supply() { const S = G.S; if (S.sup > 0) return; const a = A.supplyAmt(); S.f += a; S.sup = 180; log(`Supply drop collected (+$${a})`); emit('supply', a); return true; },
+  // World Conquest: found your nation in region k.
+  found(k) {
+    const S = G.S, r = S.r[k]; if (!S.pick || r.o !== 'N') return false;
+    r.o = 'A'; r.comp = { ...ZERO(), inf: 25 }; sync(r); S.hq = k; setHQ(k); S.pick = 0;
+    log('Your nation was founded in ' + nm(k), 1); save(); emit('change'); return true;
+  },
+  // World Conquest: the world kept moving while you were away. Fast-forward with a defense cushion.
+  catchUp(sec) {
+    const S = G.S, own0 = cnt('A'), f0 = S.f, s = Math.min(sec * 0.1, 2 * 3600); // cushion: away time counts at 10%, max 2 h of war
+    G.ff = 1; mute.on = 1; const was = G.paused; G.paused = false;
+    try { for (let t = 0; t < s; t += 10) tick(10); } finally { G.ff = 0; mute.on = 0; G.paused = was; }
+    save(); emit('change'); return { sec: s, gained: cnt('A') - own0, cash: Math.round(S.f - f0) };
+  },
   awayPay: sec => Math.round(inc() * Math.min(sec, 7200) * 0.3),
 };
 if (!G.S.ord.length) fillOrders();

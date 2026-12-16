@@ -15,6 +15,7 @@ const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const ln = (d, c, w = .6, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
 
 export function art(u, side, bg = true) {
+  if (side !== 'pact') side = 'liberty'; // World Conquest plays the Allied kit
   const id = u + side, lib = side === 'liberty', mk = lib ? BLUE : RED, air = u === 'heli' || u === 'drone';
   const [H, M, Lo, K] = PAL[side][u];
   const sky = lib ? (air ? ['#17406e', '#5f9bd0', '#dcecf6'] : ['#1d3345', '#6f8a93', '#ecc587']) : (air ? ['#1c2331', '#56607a', '#d19c80'] : ['#20282c', '#5f6f75', '#b9c4bb']);
