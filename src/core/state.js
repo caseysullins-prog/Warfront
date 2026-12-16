@@ -54,7 +54,7 @@ export const TECH = {
 export const TC = [500, 1200, 2500, 4500, 8000], TD = [40, 70, 100, 140, 200]; // cost (x incMul) and seconds per tier; [4] = doctrine (needs rank 5 + two tier-4 techs)
 // Doctrines by faction index (Operation Liberty uses the Atlantic Coalition's, Iron Tide the Iron Pact's).
 export const DOC = [['Steel Avalanche', 'Tanks +25% strength'], ['Air Assault', 'Helicopters +30% strength, paratroopers recharge twice as fast'], ['Precision Fires', 'Airstrikes, missiles and bombers hit 50% harder'],
-  ['Swarm Doctrine', 'Drones cost half'], ['Oil Wealth', 'Export buildings earn 50% more'], ['Jungle Warfare', 'Your regions defend 25% harder'], ['Bush War', 'Infantry +40% strength']];
+  ['Swarm Doctrine', 'Drones cost half'], ['Oil Wealth', 'Export buildings earn 50% more'], ['Jungle Warfare', 'Your regions defend 25% harder'], ['Bush War', 'Infantry +40% strength, your regions defend 20% harder']];
 export const FORT = [600, 1500, 3500]; // fortify cost per level, +30% defense each
 
 // Regions: key -> [name, labelX, labelY] in world units (map is WORLD.w x WORLD.h)
@@ -122,7 +122,7 @@ const FACTIONS = [
     u: ['Rifle company', 'Olifant Mk2', 'Bateleur', 'Rooivalk', 'Seeker 400', 'Ingwe'] },
 ];
 MODES.world = { ...MODES.liberty, id: 'world', n: 'World Conquest', side: 'Free', p: 'your nation', pp: 'your nation', e: 'rival factions', key: 'warfront3-world', start: {}, fac: FACTIONS, hq: null,
-  core: FACTIONS.map(f => f.core), view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], incMul: 3, eGap: 180, all: 1,
+  core: FACTIONS.map(f => f.core), view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], incMul: 3, eGap: 120, all: 1,
   blurb: 'Seven factions each hold half a continent. Pick one and take the whole world.',
   intro: 'Choose your faction: tap any coloured territory on the map.' };
 export let MODE = MODES.liberty;
@@ -218,7 +218,7 @@ export const techName = id => id === 'doc' ? DOC[docOf('A')][0] : TECH[id[0]][1]
 export const umul = (u, o = 'A', fc) => { const t = tkOf(o, fc), d = (n) => hasDoc(n, o, fc);
   return u === 'tank' ? (t.a0 ? 1.15 : 1) * (d(0) ? 1.25 : 1) : u === 'arty' ? (t.f3 ? 1.25 : 1) : u === 'heli' ? (t.r1 ? 1.2 : 1) * (t.r3 ? 1.15 : 1) * (d(1) ? 1.3 : 1)
     : u === 'drone' ? (t.r3 ? 1.15 : 1) : d(6) ? 1.4 : 1; };
-export const uc = u => { const t = G.S.tk || {}; return Math.round(U[u].c * (u === 'tank' && t.a1 ? 0.8 : 1) * (u === 'drone' ? (t.r0 ? 0.8 : 1) * (hasDoc(3) ? 0.5 : 1) : 1)); };
+export const uc = u => { const t = G.S.tk || {}; return Math.round(U[u].c * strain('A') * (1 - 0.4 * under('A')) * (u === 'tank' && t.a1 ? 0.8 : 1) * (u === 'drone' ? (t.r0 ? 0.8 : 1) * (hasDoc(3) ? 0.5 : 1) : 1)); };
 export const sp = u => U[u].p * umul(u) * (MODE.spec === u ? 1.25 : 1) * (1 + 0.25 * Math.max(0, (G.S.b[U[u].b] || 1) - 1)) * (1 + 0.05 * rank());
 export const upw = u => (G.S.b[U[u].b] ? sp(u) : 0); // 0 = cannot recruit yet
 export const cpow = c => UK.reduce((s, u) => s + (c[u] || 0) * sp(u), 0);
@@ -237,12 +237,20 @@ export function mix(p) {
 export const compOf = k => { const r = G.S.r[k]; return r.comp || mix(r.p); };
 export const cnt = o => Object.values(G.S.r).filter(x => x.o === o).length;
 // Income per second of an owner: regions + export buildings (+ your HQ). Same rules for you and the AI factions.
-export const exCost = k => Math.round(EXT[EXP[k]][2] * (MODE.incMul || 1) * (G.S.tk && G.S.tk.e1 ? 0.75 : 1));
+// Export buildings have 3 levels; each level adds the same income and costs twice the last.
+export const exCost = (k, tk = G.S.tk || {}) => Math.round(EXT[EXP[k]][2] * (MODE.incMul || 1) * (tk.e1 ? 0.75 : 1) * 2 ** (G.S.r[k].ex || 0));
 export const exRate = (k, o = 'A', fc) => EXT[EXP[k]][1] * (MODE.incMul || 1) * (tkOf(o, fc).e0 ? 1.25 : 1) * (hasDoc(4, o, fc) ? 1.5 : 1);
-export const exInc = (k, o, fc) => (G.S.r[k].ex ? exRate(k, o, fc) : 0);
+export const exInc = (k, o, fc) => (G.S.r[k].ex || 0) * exRate(k, o, fc);
+// World Conquest: who holds most land, and how far behind an owner is (0..0.4). Underdogs get cheaper troops, faster research, more XP.
+const owners = () => { const c = {}; for (const r of Object.values(G.S.r)) if (r.o !== 'N') { const id = r.o === 'A' ? 'A' : r.fc | 0; c[id] = (c[id] || 0) + 1; } return c; };
+export const leader = () => { const c = owners(); let b = null; for (const id in c) if (b === null || c[id] > c[b]) b = id; return b === null ? null : { id: b, n: c[b], c }; };
+export const under = (o, fc) => { if (!MODE.fac) return 0; const L = leader(); if (!L || L.n < 12) return 0; const n = L.c[o === 'A' ? 'A' : fc | 0] || 0; return Math.max(0, Math.min(0.4, (L.n - n) / L.n)); };
+// Big empires pay more for every new unit: +3% per region past 8 (World Conquest).
+export const strain = (o, fc) => { if (!MODE.fac) return 1; const n = owners()[o === 'A' ? 'A' : fc | 0] || 0; return 1 + 0.04 * Math.max(0, n - 8); };
 export const incOf = (o, fc) => { let s = 0; const S = G.S;
-  for (const k in S.r) { const r = S.r[k]; if (r.o !== o || (o === 'E' && (r.fc | 0) !== (fc | 0))) continue; s += (INC[k] || 2) * (MODE.incMul || 1) * (r.req > S.t ? 0.5 : 1) + exInc(k, o, fc); }
-  return s * (tkOf(o, fc).e2 ? 1.1 : 1) + (o === 'A' ? 12 * (S.b.hq - 1) : 0); };
+  const n = MODE.fac ? Object.values(S.r).filter(r => r.o === o && (o === 'A' || (r.fc | 0) === (fc | 0))).length : 0, ext = n > 12 ? Math.sqrt(12 / n) : 1; // big empires are stretched thin
+  for (const k in S.r) { const r = S.r[k]; if (r.o !== o || (o === 'E' && (r.fc | 0) !== (fc | 0))) continue; s += (INC[k] || 2) * (MODE.incMul || 1) * ext * (r.req > S.t ? 0.5 : 1) + exInc(k, o, fc); }
+  return s * (tkOf(o, fc).e2 ? 1.1 : 1) + 12 * ((o === 'A' ? S.b.hq : ((S.ai || {})[fc | 0] || {}).hq || 1) - 1); }; // + HQ levels, the AI's too
 export const inc = () => Math.round(incOf('A'));
 export const fm = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.floor(n).toLocaleString();
 export const nm = k => RG[k][0];

@@ -1,6 +1,6 @@
 // DOM UI: HUD, region panel, base, recruit, orders, war log, toasts and in-page dialogs.
 import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, facN, FORT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO,
-  TECH, DOC, EXT, EXN, EXP, docOf, techName, uc, exCost, exRate, incOf } from '../core/state.js';
+  TECH, DOC, EXT, EXN, EXP, docOf, techName, uc, exCost, exRate, incOf, under } from '../core/state.js';
 import { A, reset, chance, abilityWhy, defb, techWhy, tcost, aiOf, aRank } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
@@ -45,7 +45,7 @@ function panel() {
   const P = $('#panel'), S = G.S, sel = G.sel;
   if (!sel) { set(P, `<h2>Command</h2><p class="mute">${MODE.blurb} Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Drag to pan, pinch or scroll to zoom.</p>`); return; }
   const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: facN(sel), N: 'Neutral' }[r.o];
-  let h = `<div class="ph o${r.o}"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}"><i></i>${own}</span>${r.fort ? ` <span class="tag F">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
+  let h = `<div class="ph o${r.o}"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}"><i></i>${own}</span>${r.fort ? ` <span class="tag F">Fort ${r.fort}</span>` : ''}${r.sh > S.t ? ` <span class="tag F">Protected ${Math.ceil(r.sh - S.t)}s</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
   if (r.comp) h += `<div class="chips">${chips(r.comp)}</div>`;
   if (S.pick) { // World Conquest: choose a faction by tapping its territory
     const f = r.o === 'E' && MODE.fac[r.fc | 0], K = ['inf', 'tank', 'arty', 'heli', 'drone'];
@@ -65,7 +65,8 @@ function panel() {
     const l = r.fort || 0;
     h += l < FORT.length ? `<div class="row"><button class="btn sm" data-a="fort" ${S.f < FORT[l] ? 'disabled' : ''}>Fortify to level ${l + 1} $${fm(FORT[l])}<small>+30% defense</small></button></div>` : '<p class="mute">Fully fortified.</p>';
     const E = EXT[EXP[sel]], ec = exCost(sel);
-    h += `<p class="lab">Main export: ${EXN[EXP[sel]]}</p>` + (r.ex ? `<p class="mute">${E[0]} running: +$${Math.round(exRate(sel))}/s</p>` : `<div class="row"><button class="btn sm" data-a="ex" ${S.f < ec ? 'disabled' : ''}>Build ${E[0].toLowerCase()} $${fm(ec)}<small>+$${Math.round(exRate(sel))}/s income</small></button></div>`);
+    const xl = r.ex || 0;
+    h += `<p class="lab">Main export: ${EXN[EXP[sel]]}</p>` + (xl ? `<p class="mute">${E[0]} level ${xl}: +$${Math.round(exRate(sel) * xl)}/s</p>` : '') + (xl < 3 ? `<div class="row"><button class="btn sm" data-a="ex" ${S.f < ec ? 'disabled' : ''}>${xl ? 'Upgrade to level ' + (xl + 1) : 'Build ' + E[0].toLowerCase()} $${fm(ec)}<small>+$${Math.round(exRate(sel))}/s income</small></button></div>` : '');
   } else if (r.o === 'N') {
     if (!front(sel)) h += `<p class="mute">Not on your front line. Take a neighboring region first.</p>`;
     else { const c = A.secureCost(sel); h += `<p class="mute">Neutral country. Secure it with aid and a small peacekeeping force before the ${MODE.e} grabs it.</p><div class="row"><button class="btn gold" data-a="sec" ${S.f < c || bt ? 'disabled' : ''}>Secure for $${fm(c)}</button></div>`; }
@@ -100,6 +101,7 @@ function base() {
     const p = upw(k), l = S.b[U[k].b], c = uc(k);
     u += `<div class="ucard${l ? '' : ' lock'}"><div class="thumb">${art(k, MODE.kit)}${l ? `<u>×${fl(S.res[k])}</u>` : ''}</div><div><h4>${U[k].n}</h4>${l ? `<div class="kv"><span><small>Strength</small>${Math.round(p * 10) / 10}</span><span><small>Cost</small>$${fm(c)}</span><span><small>Ready</small>${fl(S.res[k])}</span></div>` : `<p class="req">Build the ${BL[U[k].b].n.toLowerCase()} first (${AB[BL[U[k].b].r]})</p>`}</div>${l ? `<div class="row"><button class="btn sm ${S.f >= c ? 'gold' : ''}" data-u="${k}" data-n="1" ${S.f >= c ? '' : 'disabled'}>Recruit · $${fm(c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f >= c * 5 ? '' : 'disabled'}>×5 · $${fm(c * 5)}</button></div>` : ''}</div>`;
   }
+  const ud = under('A'); if (ud > 0.05) u = `<p class="mute">Underdog bonus: troops ${Math.round(40 * ud)}% cheaper, research ${Math.round(50 * ud)}% faster, XP +${Math.round(100 * ud)}%.</p>` + u;
   set($('#units'), u);
   research();
 }
@@ -109,13 +111,13 @@ function research() {
   const S = G.S, rk = rank(), d = docOf('A'), sel = G.tsel || 'a0';
   const node = (id, n, sub) => { const why = techWhy(id, S.tk, rk), st = S.tk[id] ? 'dn' : S.rs && S.rs.id === id ? 'rs' : why ? 'lk' : 'av';
     return `<button class="tn ${st}${id === 'doc' ? ' doc' : ''}${sel === id ? ' sel' : ''}" data-tk="${id}">${n}<small>${st === 'dn' ? 'Done' : st === 'rs' ? Math.ceil(S.rs.t) + 's' : sub}</small></button>`; };
-  let h = `<p class="mute">${S.rs ? `Researching <b>${techName(S.rs.id)}</b>, ${Math.ceil(S.rs.t)}s left.` : 'One project at a time. Each rank unlocks a new row.'}</p><div class="tt">${Object.values(TECH).map(b => `<b>${b[0]}</b>`).join('')}`;
+  let h = `<p class="mute">${S.rs ? `Researching <b>${techName(S.rs.id)}</b>, ${Math.ceil(S.rs.t)}s left.${S.rq && S.rq.length ? ' Queued: ' + S.rq.map(techName).join(', ') + '.' : ''}` : S.rq && S.rq.length ? `Queue waiting: ${techName(S.rq[0])} needs ${techWhy(S.rq[0], S.tk, rk) || '$' + fm(tcost(S.rq[0]))}.` : 'One project at a time; queue up to 3 more. Each rank unlocks a new row.'}</p><div class="tt">${Object.values(TECH).map(b => `<b>${b[0]}</b>`).join('')}`;
   for (let t = 0; t < 4; t++) for (const b in TECH) h += node(b + t, TECH[b][1][t][0], AB[t] + ' · $' + fm(tcost(b + t)));
   if (d != null) h += node('doc', DOC[d][0] + ' doctrine', AB[5] + ' + two row-4 techs · $' + fm(tcost('doc')));
   h += '</div>';
   if (sel !== 'doc' || d != null) {
-    const why = techWhy(sel, S.tk, rk), [n, fx] = sel === 'doc' ? DOC[d] : TECH[sel[0]][1][+sel[1]], c = tcost(sel), ok = !why && !S.rs && S.f >= c;
-    h += `<div class="card tdet"><h4>${n}</h4><p>${fx}</p><div class="row"><button class="btn sm ${ok ? 'gold' : ''}" data-rs="1" ${ok ? '' : 'disabled'}>${S.tk[sel] ? 'Researched' : S.rs && S.rs.id === sel ? 'Researching' : 'Research $' + fm(c)}<small>${why && !S.tk[sel] ? why : S.rs && S.rs.id !== sel && !S.tk[sel] ? 'Lab busy: ' + techName(S.rs.id) : ''}</small></button></div></div>`;
+    const why = techWhy(sel, S.tk, rk), [n, fx] = sel === 'doc' ? DOC[d] : TECH[sel[0]][1][+sel[1]], c = tcost(sel), q = S.rs && !S.tk[sel] && S.rs.id !== sel && !(S.rq || []).includes(sel), ok = q || (!why && !S.rs && S.f >= c);
+    h += `<div class="card tdet"><h4>${n}</h4><p>${fx}</p><div class="row"><button class="btn sm ${ok ? 'gold' : ''}" data-rs="1" ${ok ? '' : 'disabled'}>${S.tk[sel] ? 'Researched' : S.rs && S.rs.id === sel ? 'Researching' : (S.rq || []).includes(sel) ? 'Queued' : q ? 'Queue · $' + fm(c) : 'Research $' + fm(c)}<small>${q ? 'Starts when the lab is free' + (why ? ' and ' + why.toLowerCase() : '') : why && !S.tk[sel] ? why : ''}</small></button></div></div>`;
   }
   set($('#tech'), h);
 }
