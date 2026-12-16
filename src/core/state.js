@@ -144,7 +144,6 @@ export function slotInfo(n) {
   const s = load(SLOT(n)); if (!s) return null;
   return { rank: rank0(s.xp), t: s.t, own: Object.values(s.r).filter(r => r.o === 'A').length, ts: s.ts };
 }
-export function clearSlot(n) { try { localStorage.removeItem(SLOT(n)); } catch (e) { /* ignore */ } }
 const rank0 = xp => { let i = 0; while (i < 9 && xp >= RXP[i + 1]) i++; return i; };
 
 // ---- derived helpers ----
@@ -153,7 +152,6 @@ export const rank = () => { let i = 0; while (i < 9 && G.S.xp >= RXP[i + 1]) i++
 export const sp = u => U[u].p * (1 + 0.25 * Math.max(0, (G.S.b[U[u].b] || 1) - 1)) * (1 + 0.05 * rank());
 export const upw = u => (G.S.b[U[u].b] ? sp(u) : 0); // 0 = cannot recruit yet
 export const cpow = c => UK.reduce((s, u) => s + (c[u] || 0) * sp(u), 0);
-export const fpow = cpow;
 export const scale = (c, f) => { for (const u of UK) c[u] = (c[u] || 0) * Math.max(0, f); return c; };
 export const addc = (a, b, f = 1) => { for (const u of UK) a[u] = (a[u] || 0) + (b[u] || 0) * f; return a; };
 export const sync = r => { if (r.comp) r.p = cpow(r.comp); if (!Number.isFinite(r.p) || r.p < 0) r.p = 0; };
