@@ -183,6 +183,13 @@ p.big{text-align:center;color:var(--ok);font-size:40px;margin:8px 0}
 .bcard>div{flex:1}
 .bcard .btn{flex:none;min-width:92px}
 .pips{display:flex;gap:3px;margin:5px 0 3px}
+.tt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.tt>b{font:600 12px var(--hd);text-align:center;color:var(--mu);letter-spacing:.08em;text-transform:uppercase}
+.tn{min-height:64px;border-radius:var(--r2);border:1px solid var(--ln2);background:var(--s2);color:var(--ink);font:600 12px/1.2 Inter,sans-serif;padding:6px 4px;cursor:pointer}
+.tn small{display:block;font:600 11px var(--hd);color:var(--mu);margin-top:3px}
+.tn.lk{opacity:.4}.tn.av{border-color:var(--y)}.tn.av small{color:var(--y)}.tn.dn{background:var(--at);border-color:var(--a)}.tn.dn small{color:var(--ink)}
+.tn.rs{border-color:var(--y);background:color-mix(in srgb,var(--y) 18%,var(--s2))}.tn.sel{outline:2px solid #fff;outline-offset:1px}.tn.doc{grid-column:1/-1;font-size:15px}
+.tn:focus-visible{outline:3px solid var(--y)}.tdet{display:block}
 .pips i{width:14px;height:5px;border-radius:1px;background:#0a0d08;box-shadow:inset 0 0 0 1px var(--ln2);transform:skewX(-20deg)}
 .pips i.on{background:var(--y);box-shadow:0 0 6px rgba(240,196,25,.45)}
 .maxed{font:600 12px var(--hd);letter-spacing:.14em;text-transform:uppercase;color:var(--y);padding:4px 10px;border:1px solid rgba(240,196,25,.4);border-radius:4px}
@@ -314,7 +321,7 @@ p.big{text-align:center;color:var(--ok);font-size:40px;margin:8px 0}
 <div class="panes">
 <div class="pane" data-p="region"><section class="box" id="panel"></section></div>
 <div class="pane" data-p="army" hidden><section class="box"><h2>Recruit</h2><div id="units"></div></section></div>
-<div class="pane" data-p="base" hidden><section class="box"><h2>Base</h2><div id="blds"></div></section></div>
+<div class="pane" data-p="base" hidden><section class="box"><h2>Base</h2><div id="blds"></div></section><section class="box"><h2>Research</h2><div id="tech"></div></section></div>
 <div class="pane" data-p="orders" hidden><section class="box"><h2>Orders</h2><div id="orders"></div></section></div>
 <div class="pane" data-p="log" hidden><section class="box"><h2>War log</h2><ol id="log"></ol>
 <div class="row"><button class="btn sm dgr" id="reset">New campaign</button></div>

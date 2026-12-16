@@ -1,6 +1,7 @@
 // Simulation: economy, attrition battles, enemy + allied AI, travel, abilities, orders. No DOM here.
 import { G, U, UK, BL, ABL, RANKS, NB, HQ, CAPITAL, ZERO, FORT, INC, fresh, save, rank, upw, inc, nm, cpow, odds, busy, cnt,
-  scale, addc, sync, hit, mix, travel, front, hops, fm, MODE, TOTAL, setHQ, facN, setFac } from './state.js';
+  scale, addc, sync, hit, mix, travel, front, hops, fm, MODE, TOTAL, setHQ, facN, setFac,
+  AB, RXP, TECH, TC, TD, DOC, EXT, EXP, tkOf, hasDoc, uc, incOf, exCost, techName } from './state.js';
 import { emit } from './bus.js';
 
 // ---- tuning (tools/balance.mjs runs whole campaigns to pick these) ----
@@ -28,7 +29,7 @@ const DB = { A: 1.25, E: 1.15, N: 1.25 };
 const keep = k => k === CAPITAL ? 40 + G.S.t / 6 : 4;
 
 // Defense multiplier of a region (terrain + fortifications + capital).
-export const defb = k => { const r = G.S.r[k]; return DB[r.o] * (1 + 0.3 * (r.fort || 0)) * (k === CAPITAL && r.o === 'E' ? 1.5 : 1); };
+export const defb = k => { const r = G.S.r[k]; return DB[r.o] * (1 + 0.3 * (r.fort || 0)) * (k === CAPITAL && r.o === 'E' ? 1.5 : 1) * (r.o !== 'N' && hasDoc(5, r.o, r.fc) ? 1.25 : 1); };
 // Win chance estimate shown in the UI (square law: attacker needs A > D * sqrt(defense)).
 export const chance = (a, k) => odds(a, G.S.r[k].p * Math.sqrt(defb(k)) * 1.1);
 
@@ -36,14 +37,15 @@ export const chance = (a, k) => odds(a, G.S.r[k].p * Math.sqrt(defb(k)) * 1.1);
 function capture(k, comp, d0, how) {
   const r = G.S.r[k], ai = how === 'ai'; r.o = 'A'; r.fort = 0; r.comp = comp; sync(r);
   if (r.p < 1) { r.comp.inf += 1; sync(r); }
-  const loot = Math.round(d0 * (ai ? 6 : 15)); G.S.f += loot; gain(Math.round((20 + d0 * (how === 'lead' ? 1.5 : 1)) * (ai ? 0.4 : 1)));
+  const loot = Math.round(d0 * (ai ? 6 : 15) + (G.S.tk.e3 ? 300 * (MODE.incMul || 1) : 0)); G.S.f += loot; gain(Math.round((20 + d0 * (how === 'lead' ? 1.5 : 1)) * (ai ? 0.4 : 1)));
   log(`${ai ? 'Local forces retook' : 'Captured'} ${nm(k)} (+$${loot})`, 1); toast(nm(k) + ' captured!'); emit('capture', k);
   prog('cap', 1, k);
   if (!ai) emit('capture:choice', k);
   if (!G.S.won && (MODE.all ? cnt('A') === TOTAL : k === CAPITAL)) end(true);
 }
 export function fall(k, p, fc) {
-  const r = G.S.r[k], was = r.o; r.o = 'E'; r.fc = fc; r.p = Math.max(3, p); delete r.comp; r.fort = 0;
+  const r = G.S.r[k], was = r.o; r.o = 'E'; r.fc = fc;
+  if (MODE.fac && fc != null) { const a = aiOf(fc); a.xp += 20 + p * 0.3; if (a.tk.e3) a.f += 300 * (MODE.incMul || 1); } r.p = Math.max(3, p); delete r.comp; r.fort = 0;
   if (was === 'A') { log(nm(k) + ' fell to the ' + facN(k), 1); toast(nm(k) + ' has fallen!'); } else log('The ' + facN(k) + ' seized ' + nm(k), 1);
   emit('fall', k);
   if (k === HQ) end(false);
@@ -61,12 +63,12 @@ function battle(side, from, to, atk, extra) {
 }
 function fight(b, dt) {
   const r = G.S.r[b.to];
-  if (r.o === b.side) { // target already ours (another attack took it): attackers become its garrison
+  if (r.o === b.side && (b.side === 'A' || (r.fc | 0) === (b.fc | 0))) { // target already ours (another attack took it): attackers become its garrison
     G.B = G.B.filter(x => x !== b); if (b.comp && r.comp) addc(r.comp, b.comp); else r.p += b.atk; sync(r); emit('battle:end', { b, won: true }); return;
   }
   if (b.comp) b.atk = cpow(b.comp);
-  const db = defb(b.to), A = b.atk, D = r.p;
-  const la = Math.min(A, T.k * D * db * dt * R(0.7, 1.3)), ld = Math.min(D, T.k * A * dt * R(0.7, 1.3));
+  const db = defb(b.to), A = b.atk, D = r.p, ta = tkOf(b.side, b.fc), td = r.o === 'N' ? {} : tkOf(r.o, r.fc); // tech: reactive armour, spearhead, counter-battery
+  const la = Math.min(A, T.k * D * db * dt * R(0.7, 1.3) * (ta.a2 ? 0.9 : 1) * (td.f2 ? 1.2 : 1)), ld = Math.min(D, T.k * A * dt * R(0.7, 1.3) * (ta.a3 ? 1.2 : 1) * (td.a2 ? 0.9 : 1));
   if (b.comp) { scale(b.comp, A > 0 ? 1 - la / A : 0); b.atk = cpow(b.comp); } else b.atk = Math.max(0, A - la);
   hit(r, ld); b.def = r.p; b.t -= dt; b.prog = b.atk / (b.atk + b.def * db || 1);
   if (b.def < 0.5) done(b, true); else if (b.atk < 0.5 || b.t <= 0) done(b, false);
@@ -108,7 +110,7 @@ function arrive(m) {
   }
   if (m.kind === 'bomber') {
     if (r.o !== 'A') return;
-    const dmg = Math.max(1, r.p * T.raid * (1 - Math.min(0.75, 0.25 * S.b.aa))); hit(r, dmg);
+    const dmg = Math.max(1, r.p * T.raid * (1 - Math.min(0.75, 0.25 * S.b.aa)) * (S.tk.r2 ? 0.5 : 1)); hit(r, dmg);
     log(`${MODE.e} bombers raided ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? ', AA fire cut the damage' : ''}`, 1); emit('raid', { k: m.to }); return;
   }
   if (r.o === 'E' && (r.fc | 0) === (m.fc | 0)) { r.p += m.pw; return; }
@@ -176,7 +178,7 @@ function aCounter() {
 // ---- abilities ----
 function strike(type, k) {
   const r = G.S.r[k], a = ABL[type]; if (r.o !== 'E') return;
-  const d = Math.min(r.p, Math.max(a.m, r.p * a.f)); hit(r, d); const b = busy(k); if (b) b.def = r.p;
+  const d = Math.min(r.p, Math.max(a.m, r.p * a.f) * (G.S.tk.f1 && type !== 'b2' ? 1.25 : 1) * (hasDoc(2) ? 1.5 : 1)); hit(r, d); const b = busy(k); if (b) b.def = r.p;
   gain(4); log(`${a.n} hit ${nm(k)} (-${Math.round(d)})`, 1);
 }
 export function abilityWhy(type, k) {
@@ -188,6 +190,52 @@ export function abilityWhy(type, k) {
   if (type === 'para' && hops(k) > 2) return 'Too far behind the front';
   if (type === 'para' && !cpow(G.force)) return 'Pick troops first';
   return '';
+}
+
+// ---- research: same tree and rules for you and every AI faction ----
+export const tcost = id => TC[id === 'doc' ? 4 : +id[1]] * (MODE.incMul || 1);
+const tdur = id => TD[id === 'doc' ? 4 : +id[1]];
+// Why tech id cannot be researched with tech set tk at rank rk ('' = it can).
+export function techWhy(id, tk, rk) {
+  if (tk[id]) return 'Researched';
+  if (id === 'doc') return rk < 5 ? 'Needs ' + AB[5] : Object.keys(TECH).filter(b => tk[b + 3]).length < 2 ? 'Needs two tier-4 techs' : '';
+  const t = +id[1]; return rk < t ? 'Needs ' + AB[t] : t && !tk[id[0] + (t - 1)] ? 'Needs ' + TECH[id[0]][1][t - 1][0] : '';
+}
+
+// ---- World Conquest: each AI faction runs your economy: income, export buildings, research, rank ----
+const PB = ['a', 'r', 'f', 'r', 'e', 'f', 'a']; // each faction's favourite research branch
+export const aiOf = f => (G.S.ai[f | 0] = G.S.ai[f | 0] || { f: 0, xp: 0, tk: {}, rs: null });
+export const aRank = a => { let i = 0; while (i < 9 && a.xp >= RXP[i + 1]) i++; return i; };
+function aiNext(a, f) {
+  const rk = aRank(a); if (!techWhy('doc', a.tk, rk)) return 'doc';
+  const br = [...new Set([PB[f], 'e', 'a', 'f', 'r'])];
+  for (let t = 0; t < 4; t++) for (const b of br) if (!techWhy(b + t, a.tk, rk)) return b + t;
+}
+function aiEcon(dt) {
+  const S = G.S, m = MODE.incMul || 1;
+  MODE.fac.forEach((F, f) => {
+    if (f === S.fac) return;
+    const mine = Object.keys(S.r).filter(k => S.r[k].o === 'E' && (S.r[k].fc | 0) === f); if (!mine.length) return;
+    const a = aiOf(f), got = incOf('E', f) * dt; a.xp += dt * 0.25;
+    if (a.rs && (a.rs.t -= dt) <= 0) { a.tk[a.rs.id] = 1; if (a.rs.id === 'doc') log(`The ${F.n} adopted its ${DOC[f][0]} doctrine`, 1); a.rs = null; }
+    const foe = n => S.r[n].o === 'A' || (S.r[n].o === 'E' && (S.r[n].fc | 0) !== f);
+    const press = k => Math.max(0, ...NB[k].filter(foe).map(n => S.r[n].p)) / (S.r[k].p + 1);
+    const fr = mine.filter(k => NB[k].some(foe));
+    const hit = x => S.r[x.to].o === 'E' && (S.r[x.to].fc | 0) === f && (x.fc | 0) !== f; // under attack, or a column on its way
+    const threat = G.B.some(hit) || G.moves.some(x => x.kind === 'convoy' && hit(x)) || fr.some(k => press(k) > 2);
+    // Split income like a player would: mostly troops under threat, otherwise invest in the economy and research.
+    const tr = threat ? 0.9 : 0.4; a.f += got * (1 - tr); let buy = got * tr;
+    if (threat && a.f > 0) { buy += a.f * 0.5; a.f *= 0.5; }
+    if (!a.rs && aiNext(a, f)) { const id = aiNext(a, f), c = tcost(id); if (a.f >= c) { a.f -= c; a.rs = { id, t: tdur(id) }; } }
+    else {
+      const k = mine.filter(k => !S.r[k].ex && !busy(k)).sort((x, y) => fr.includes(x) - fr.includes(y) || EXT[EXP[y]][1] - EXT[EXP[x]][1])[0];
+      const c = k && EXT[EXP[k]][2] * m * (a.tk.e1 ? 0.75 : 1); if (k && a.f >= c) { a.f -= c; S.r[k].ex = 1; }
+    }
+    // Troops: about what a player gets per dollar, with the same rank and tech bonuses.
+    const t = a.tk, pw = buy / 100 * 1.1 * (1 + 0.05 * aRank(a)) * (1 + 0.05 * ['a0', 'f3', 'r1', 'r3'].filter(x => t[x]).length + (t.doc && [0, 1, 6].includes(f) ? 0.1 : 0));
+    const to = fr.sort((x, y) => press(y) - press(x))[0] || mine.find(k => NB[k].some(n => S.r[n].o === 'N')) || mine[0];
+    S.r[to].p += pw;
+  });
 }
 
 // ---- orders (3 active missions) ----
@@ -225,8 +273,8 @@ export function tick(dt) {
 
   for (const k in S.r) {
     const r = S.r[k];
-    if (r.o === 'E') r.p = Math.min((MODE.eCap || T.eCap) * (k === CAPITAL ? 2.5 : 1), r.p + dt * T.eProd * MODE.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : MODE.coreSet
-.has(k) ? 1 : 0.5) * ramp);
+    if (r.o === 'E') { if (!MODE.fac) r.p = Math.min((MODE.eCap || T.eCap) * (k === CAPITAL ? 2.5 : 1), r.p + dt * T.eProd * MODE.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : MODE.coreSet
+.has(k) ? 1 : 0.5) * ramp); }
     else if (r.o === 'N') { if (r.p < 25) r.p += dt * 0.02; }
     else if (r.o === 'A') { if (!r.comp) r.comp = { ...ZERO(), inf: r.p }; const h = k === HQ ? 2 : 1; if (r.p < T.milCap * h && !busy(k)) r.comp.inf += dt * T.mil * h; sync(r); }
 
@@ -236,6 +284,8 @@ export function tick(dt) {
   if ((S.nx -= dt) <= 0) { S.nx = Math.max(10, 70 - S.t / 15) * R(0.8, 1.2); eOffensive(); }
   if ((S.ne -= dt) <= 0) { S.ne = 8; eReinforce(); }
   if ((S.na -= dt) <= 0) { S.na = R(10, 16); aCounter(); }
+  if (S.rs && (S.rs.t -= dt) <= 0) { const id = S.rs.id; S.tk[id] = 1; S.rs = null; log('Research complete: ' + techName(id), 1); toast('Research complete: ' + techName(id)); emit('tech', id); }
+  if (MODE.fac && (S.nai = (S.nai || 0) - dt) <= 0) { S.nai = 5; aiEcon(5); }
   if ((S.nr -= dt) <= 0) { S.nr = Math.max(35, 80 - S.t / 30) * R(0.8, 1.2); eRaid(); }
 }
 
@@ -256,7 +306,7 @@ export function ledResult(o, won, hpFrac, kills) {
   } else {
     G.B = G.B.filter(x => x !== o.b);
     if (won) { hit(r, r.p * 0.3 * (1 - hpFrac)); gain(15 + kills); prog('led', 1); log('You personally held ' + nm(o.reg), 1); msg = `You held ${nm(o.reg)}. ${kills} kills, +${15 + kills} XP.`; }
-    else { msg = nm(o.reg) + ' has fallen.'; fall(o.reg, (o.b ? o.b.atk : o.D) * 0.5); }
+    else { msg = nm(o.reg) + ' has fallen.'; fall(o.reg, (o.b ? o.b.atk : o.D) * 0.5, o.b && o.b.fc); }
   }
   save(); return msg;
 }
@@ -298,7 +348,7 @@ export const A = {
     log('Assault launched on ' + nm(k)); return true;
   },
   ability(type, k) {
-    if (abilityWhy(type, k)) return; const a = ABL[type], S = G.S; S.f -= a.c; S.cd[type] = a.cd;
+    if (abilityWhy(type, k)) return; const a = ABL[type], S = G.S; S.f -= a.c; S.cd[type] = a.cd * (S.tk.f0 ? 0.75 : 1) * (type === 'para' && hasDoc(1) ? 0.5 : 1);
     if (type === 'para') { const f = G.force; take(f); G.force = ZERO(); send('A', 'para', base(k), k, f); log('Paratroopers in the air toward ' + nm(k), 1); }
     else send('A', 'bomber', base(k), k, ZERO(), { ab: type });
     emit('ability', { type, k }); return true;
@@ -310,7 +360,7 @@ export const A = {
   },
   buildCost: k => Math.round(BL[k].c * 1.8 ** G.S.b[k]),
   build(k) { const l = G.S.b[k], c = A.buildCost(k); if (G.S.f < c || l >= 6 || rank() < BL[k].r + Math.max(0, l - 1)) return; G.S.f -= c; G.S.b[k]++; log(BL[k].n + (l ? ' upgraded to level ' + (l + 1) : ' built')); emit('build', k); return true; },
-  buy(k, n) { if (!upw(k) || G.S.f < U[k].c * n) return; G.S.f -= U[k].c * n; G.S.res[k] += n; emit('buy', { k, n }); prog('rec', n, k); return true; },
+  buy(k, n) { if (!upw(k) || G.S.f < uc(k) * n) return; G.S.f -= uc(k) * n; G.S.res[k] += n; emit('buy', { k, n }); prog('rec', n, k); return true; },
   // After a capture: 'stab' = provisional government (full income, keep garrison);
   // 'req' = requisition assets (cash now, garrison -40%, half income for 4 min).
   reqAmt: k => Math.round((inc() * 25 + (INC[k] || 2) * 120) / 50) * 50,
@@ -319,6 +369,14 @@ export const A = {
     if (how === 'req') { const c = A.reqAmt(k); G.S.f += c; for (const u in r.comp) r.comp[u] = Math.floor(r.comp[u] * 0.6); if (!Object.values(r.comp).some(v => v > 0)) r.comp.inf = 1; sync(r); r.req = G.S.t + 240; log(`Requisitioned ${nm(k)}: oil and industrial assets seized (+$${fm(c)})`, 1); emit('supply', c); }
     else { gain(10); log(`Provisional government installed in ${nm(k)}`); }
     save(); return true;
+  },
+  research(id) {
+    const S = G.S, c = tcost(id); if (S.rs || techWhy(id, S.tk, rank()) || S.f < c) return;
+    S.f -= c; S.rs = { id, t: tdur(id) }; log('Research started: ' + techName(id)); return true;
+  },
+  export(k) {
+    const r = G.S.r[k], c = exCost(k); if (r.o !== 'A' || r.ex || G.S.f < c) return;
+    G.S.f -= c; r.ex = 1; log(`${EXT[EXP[k]][0]} built in ${nm(k)}`); emit('build', 'ex'); return true;
   },
   supplyAmt: () => Math.round(inc() * 60),
   supply() { const S = G.S; if (S.sup > 0) return; const a = A.supplyAmt(); S.f += a; S.sup = 180; log(`Supply drop collected (+$${a})`); emit('supply', a); return true; },

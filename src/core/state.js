@@ -37,6 +37,24 @@ export const INC = {
   kaz: 3, mng: 2, lev: 3, irn: 3, sau: 4, maf: 2, egy: 3, sah: 2, eth: 2, con: 2, saf: 3, afp: 2, ind: 5,
   chn: 5, chs: 5, kor: 4, jpn: 5, sea: 3, phl: 2, ins: 3, aus: 4,
 };
+// Main export of each region; building its export building adds income. [building, $/s, cost] (both x MODE.incMul)
+export const EXT = { oil: ['Oil refinery', 4, 1200], tech: ['Tech park', 5, 1800], mfg: ['Factory', 3, 900], min: ['Mine', 3, 900], grain: ['Farm co-op', 2, 500], trade: ['Port', 3, 1000] };
+export const EXN = { oil: 'Oil', tech: 'Technology', mfg: 'Manufacturing', min: 'Minerals', grain: 'Grain', trade: 'Trade' };
+export const EXP = { use: 'tech', usm: 'mfg', tex: 'oil', usw: 'tech', ala: 'oil', cnw: 'min', cne: 'mfg', mex: 'mfg', cam: 'grain', col: 'oil', per: 'min', bra: 'grain', arg: 'grain',
+  uk: 'trade', fra: 'mfg', ibe: 'trade', ger: 'mfg', ita: 'mfg', bal: 'trade', sca: 'oil', pol: 'mfg', ukr: 'grain', tur: 'trade', mos: 'tech', vol: 'oil', sib: 'oil', rfe: 'min',
+  kaz: 'oil', mng: 'min', lev: 'trade', irn: 'oil', sau: 'oil', maf: 'grain', egy: 'trade', sah: 'min', eth: 'grain', con: 'min', saf: 'min', afp: 'oil', ind: 'tech',
+  chn: 'mfg', chs: 'mfg', kor: 'tech', jpn: 'tech', sea: 'trade', phl: 'grain', ins: 'oil', aus: 'min' };
+// Tech tree: 4 branches x 4 tiers. Tier t needs rank t and the tier above. id = branch + tier ('a0'); 'doc' = faction doctrine.
+export const TECH = {
+  a: ['Armour', [['Hardened hulls', 'Tanks +15% strength'], ['Mass production', 'Tanks cost 20% less'], ['Reactive armour', 'Your troops take 10% less damage in battle'], ['Spearhead', 'Your attacks deal 20% more damage']]],
+  f: ['Fires', [['Rapid reload', 'Support abilities recharge 25% faster'], ['Extended range', 'Airstrikes and missiles hit 25% harder'], ['Counter-battery', 'Your defenders deal 20% more damage'], ['Precision rounds', 'Artillery +25% strength']]],
+  r: ['Air', [['Drone line', 'Drones cost 20% less'], ['Rotor crews', 'Helicopters +20% strength'], ['Air defence', 'Bomber raids do half damage'], ['Air superiority', 'Helicopters and drones +15% strength']]],
+  e: ['Economy', [['Export logistics', 'Export buildings earn 25% more'], ['Industrial base', 'Export buildings cost 25% less'], ['Trade routes', 'All income +10%'], ['War bonds', '+$300 for every region you capture']]],
+};
+export const TC = [500, 1200, 2500, 4500, 8000], TD = [40, 70, 100, 140, 200]; // cost (x incMul) and seconds per tier; [4] = doctrine (needs rank 5 + two tier-4 techs)
+// Doctrines by faction index (Operation Liberty uses the Atlantic Coalition's, Iron Tide the Iron Pact's).
+export const DOC = [['Steel Avalanche', 'Tanks +25% strength'], ['Air Assault', 'Helicopters +30% strength, paratroopers recharge twice as fast'], ['Precision Fires', 'Airstrikes, missiles and bombers hit 50% harder'],
+  ['Swarm Doctrine', 'Drones cost half'], ['Oil Wealth', 'Export buildings earn 50% more'], ['Jungle Warfare', 'Your regions defend 25% harder'], ['Bush War', 'Infantry +40% strength']];
 export const FORT = [600, 1500, 3500]; // fortify cost per level, +30% defense each
 
 // Regions: key -> [name, labelX, labelY] in world units (map is WORLD.w x WORLD.h)
@@ -104,7 +122,7 @@ const FACTIONS = [
     u: ['Rifle company', 'Olifant Mk2', 'Bateleur', 'Rooivalk', 'Seeker 400', 'Ingwe'] },
 ];
 MODES.world = { ...MODES.liberty, id: 'world', n: 'World Conquest', side: 'Free', p: 'your nation', pp: 'your nation', e: 'rival factions', key: 'warfront3-world', start: {}, fac: FACTIONS, hq: null,
-  core: FACTIONS.map(f => f.core), view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], eProd: 0.15, eCap: 60, incMul: 3, eGap: 900, all: 1,
+  core: FACTIONS.map(f => f.core), view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], incMul: 3, eGap: 180, all: 1,
   blurb: 'Seven factions each hold half a continent. Pick one and take the whole world.',
   intro: 'Choose your faction: tap any coloured territory on the map.' };
 export let MODE = MODES.liberty;
@@ -144,7 +162,7 @@ export function fresh() {
     q.slice(0, Math.ceil(f.cont.length / 2)).forEach(k => { r[k] = { o: 'E', p: k === f.core ? 40 : 20, fc: i }; });
   }
   return { v: 3, mode: MODE.id, pick: MODE.all ? 1 : 0, f: 800, xp: 0, t: 0, nx: 40, na: 12, nr: 150, ne: 8, b: { hq: 1, barracks: 1, motor: 0, aa: 0, arty: 0, air: 0, drone: 0 },
-    res: { ...ZERO(), inf: 10 }, r, log: [], cd: { air: 0, para: 0, missile: 0, b2: 0 }, ord: [], sup: 180, won: 0, ts: Date.now() };
+    res: { ...ZERO(), inf: 10 }, r, log: [], cd: { air: 0, para: 0, missile: 0, b2: 0 }, ord: [], sup: 180, won: 0, tk: {}, rs: null, ai: {}, ts: Date.now() };
 }
 
 let KEY = 'warfront3';
@@ -154,7 +172,7 @@ function load(key = KEY) {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(key)); } catch (e) { /* storage blocked */ }
   if (!s || s.v !== 3 || !s.r || !s.b || Object.keys(RG).some(k => !s.r[k])) return null;
-  return s;
+  s.tk = s.tk || {}; s.ai = s.ai || {}; return s;
 }
 // Saved: the model plus battles and moves in flight (so troops on the road survive a reload).
 export const save = () => { try { G.S.ts = Date.now(); localStorage.setItem(KEY, JSON.stringify({ ...G.S, bt: G.B, mv: G.moves })); } catch (e) { /* ignore */ } };
@@ -191,7 +209,17 @@ const rank0 = xp => { let i = 0; while (i < 9 && xp >= RXP[i + 1]) i++; return i
 // ---- derived helpers ----
 export const rank = () => { let i = 0; while (i < 9 && G.S.xp >= RXP[i + 1]) i++; return i; };
 // Strength of one unit: base x building level (+25%/level) x rank (+5%/rank).
-export const sp = u => U[u].p * (MODE.spec === u ? 1.25 : 1) * (1 + 0.25 * Math.max(0, (G.S.b[U[u].b] || 1) - 1)) * (1 + 0.05 * rank());
+// Tech of an owner ('A' = you, 'E' + faction index = an AI faction) and its doctrine number.
+export const tkOf = (o, fc) => (o === 'A' ? G.S.tk : G.S.ai && G.S.ai[fc | 0] && G.S.ai[fc | 0].tk) || {};
+export const docOf = (o, fc) => (o === 'A' ? (MODE.fac ? G.S.fac : MODE.id === 'pact' ? 0 : 1) : fc | 0);
+export const hasDoc = (n, o = 'A', fc) => !!tkOf(o, fc).doc && docOf(o, fc) === n;
+export const techName = id => id === 'doc' ? DOC[docOf('A')][0] : TECH[id[0]][1][+id[1]][0];
+// Unit strength and cost bonuses from tech.
+export const umul = (u, o = 'A', fc) => { const t = tkOf(o, fc), d = (n) => hasDoc(n, o, fc);
+  return u === 'tank' ? (t.a0 ? 1.15 : 1) * (d(0) ? 1.25 : 1) : u === 'arty' ? (t.f3 ? 1.25 : 1) : u === 'heli' ? (t.r1 ? 1.2 : 1) * (t.r3 ? 1.15 : 1) * (d(1) ? 1.3 : 1)
+    : u === 'drone' ? (t.r3 ? 1.15 : 1) : d(6) ? 1.4 : 1; };
+export const uc = u => { const t = G.S.tk || {}; return Math.round(U[u].c * (u === 'tank' && t.a1 ? 0.8 : 1) * (u === 'drone' ? (t.r0 ? 0.8 : 1) * (hasDoc(3) ? 0.5 : 1) : 1)); };
+export const sp = u => U[u].p * umul(u) * (MODE.spec === u ? 1.25 : 1) * (1 + 0.25 * Math.max(0, (G.S.b[U[u].b] || 1) - 1)) * (1 + 0.05 * rank());
 export const upw = u => (G.S.b[U[u].b] ? sp(u) : 0); // 0 = cannot recruit yet
 export const cpow = c => UK.reduce((s, u) => s + (c[u] || 0) * sp(u), 0);
 export const scale = (c, f) => { for (const u of UK) c[u] = (c[u] || 0) * Math.max(0, f); return c; };
@@ -208,7 +236,14 @@ export function mix(p) {
 }
 export const compOf = k => { const r = G.S.r[k]; return r.comp || mix(r.p); };
 export const cnt = o => Object.values(G.S.r).filter(x => x.o === o).length;
-export const inc = () => { let s = 12 * (G.S.b.hq - 1); for (const k in G.S.r) if (G.S.r[k].o === 'A') s += (INC[k] || 2) * (MODE.incMul || 1) * (G.S.r[k].req > G.S.t ? 0.5 : 1); return Math.round(s); };
+// Income per second of an owner: regions + export buildings (+ your HQ). Same rules for you and the AI factions.
+export const exCost = k => Math.round(EXT[EXP[k]][2] * (MODE.incMul || 1) * (G.S.tk && G.S.tk.e1 ? 0.75 : 1));
+export const exRate = (k, o = 'A', fc) => EXT[EXP[k]][1] * (MODE.incMul || 1) * (tkOf(o, fc).e0 ? 1.25 : 1) * (hasDoc(4, o, fc) ? 1.5 : 1);
+export const exInc = (k, o, fc) => (G.S.r[k].ex ? exRate(k, o, fc) : 0);
+export const incOf = (o, fc) => { let s = 0; const S = G.S;
+  for (const k in S.r) { const r = S.r[k]; if (r.o !== o || (o === 'E' && (r.fc | 0) !== (fc | 0))) continue; s += (INC[k] || 2) * (MODE.incMul || 1) * (r.req > S.t ? 0.5 : 1) + exInc(k, o, fc); }
+  return s * (tkOf(o, fc).e2 ? 1.1 : 1) + (o === 'A' ? 12 * (S.b.hq - 1) : 0); };
+export const inc = () => Math.round(incOf('A'));
 export const fm = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.floor(n).toLocaleString();
 export const nm = k => RG[k][0];
 // Name of the side holding enemy region k (World Conquest has several factions).

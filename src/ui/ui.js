@@ -1,6 +1,7 @@
 // DOM UI: HUD, region panel, base, recruit, orders, war log, toasts and in-page dialogs.
-import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, facN, FORT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO } from '../core/state.js';
-import { A, reset, chance, abilityWhy, defb } from '../core/sim.js';
+import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, facN, FORT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO,
+  TECH, DOC, EXT, EXN, EXP, docOf, techName, uc, exCost, exRate, incOf } from '../core/state.js';
+import { A, reset, chance, abilityWhy, defb, techWhy, tcost, aiOf, aRank } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
 import { startTac } from '../battle/tac/index.js';
@@ -63,6 +64,8 @@ function panel() {
     h += any.length ? `<p class="lab">Send reserves here${far ? ' (they travel from HQ)' : ''}</p><div class="row">${any.map(k => `<button class="btn sm" data-a="dep" data-u="${k}" data-n="1">+1 ${MODE.short[k]}<small>${fl(S.res[k])} ready</small></button>${S.res[k] >= 5 ? `<button class="btn sm" data-a="dep" data-u="${k}" data-n="5">+5</button>` : ''}`).join('')}<button class="btn sm" data-a="depall">Send all</button></div>` : `<p class="mute">No troops in reserve. Recruit some below.</p>`;
     const l = r.fort || 0;
     h += l < FORT.length ? `<div class="row"><button class="btn sm" data-a="fort" ${S.f < FORT[l] ? 'disabled' : ''}>Fortify to level ${l + 1} $${fm(FORT[l])}<small>+30% defense</small></button></div>` : '<p class="mute">Fully fortified.</p>';
+    const E = EXT[EXP[sel]], ec = exCost(sel);
+    h += `<p class="lab">Main export: ${EXN[EXP[sel]]}</p>` + (r.ex ? `<p class="mute">${E[0]} running: +$${Math.round(exRate(sel))}/s</p>` : `<div class="row"><button class="btn sm" data-a="ex" ${S.f < ec ? 'disabled' : ''}>Build ${E[0].toLowerCase()} $${fm(ec)}<small>+$${Math.round(exRate(sel))}/s income</small></button></div>`);
   } else if (r.o === 'N') {
     if (!front(sel)) h += `<p class="mute">Not on your front line. Take a neighboring region first.</p>`;
     else { const c = A.secureCost(sel); h += `<p class="mute">Neutral country. Secure it with aid and a small peacekeeping force before the ${MODE.e} grabs it.</p><div class="row"><button class="btn gold" data-a="sec" ${S.f < c || bt ? 'disabled' : ''}>Secure for $${fm(c)}</button></div>`; }
@@ -80,6 +83,8 @@ function panel() {
     } else h += `<p class="mute">Deep behind enemy lines. Soften it up with missiles or bombers.</p>`;
     h += `<p class="lab">Support</p><div class="abl">${Object.keys(ABL).filter(t => t !== 'para' || hp <= 2).map(t => { const a = ABL[t], why = abilityWhy(t, sel); return `<button class="btn sm ${t === 'para' ? 'sup2' : ''}" data-a="ab" data-t="${t}" ${why ? 'disabled' : ''}><span>${a.n}<em>$${fm(a.c)}</em></span><small>${why || a.d}</small></button>`; }).join('')}</div>`;
   }
+  if (r.o !== 'A') h += `<p class="mute">Main export: ${EXN[EXP[sel]]}${r.ex ? ' · ' + EXT[EXP[sel]][0].toLowerCase() + ' running' : ''}</p>`;
+  if (r.o === 'E' && MODE.fac) { const a = aiOf(r.fc); h += `<p class="mute">${facN(sel)}: ${AB[aRank(a)]} · ${Object.keys(a.tk).length} techs · +$${Math.round(incOf('E', r.fc))}/s${a.rs ? ' · researching ' + (a.rs.id === 'doc' ? DOC[r.fc | 0][0] : TECH[a.rs.id[0]][1][+a.rs.id[1]][0]) : ''}</p>`; }
   set(P, h);
 }
 
@@ -92,10 +97,27 @@ function base() {
   set($('#blds'), h);
   let u = '';
   for (const k of UK) {
-    const p = upw(k), l = S.b[U[k].b];
-    u += `<div class="ucard${l ? '' : ' lock'}"><div class="thumb">${art(k, MODE.kit)}${l ? `<u>×${fl(S.res[k])}</u>` : ''}</div><div><h4>${U[k].n}</h4>${l ? `<div class="kv"><span><small>Strength</small>${Math.round(p * 10) / 10}</span><span><small>Cost</small>$${fm(U[k].c)}</span><span><small>Ready</small>${fl(S.res[k])}</span></div>` : `<p class="req">Build the ${BL[U[k].b].n.toLowerCase()} first (${AB[BL[U[k].b].r]})</p>`}</div>${l ? `<div class="row"><button class="btn sm ${S.f >= U[k].c ? 'gold' : ''}" data-u="${k}" data-n="1" ${S.f >= U[k].c ? '' : 'disabled'}>Recruit · $${fm(U[k].c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f >= U[k].c * 5 ? '' : 'disabled'}>×5 · $${fm(U[k].c * 5)}</button></div>` : ''}</div>`;
+    const p = upw(k), l = S.b[U[k].b], c = uc(k);
+    u += `<div class="ucard${l ? '' : ' lock'}"><div class="thumb">${art(k, MODE.kit)}${l ? `<u>×${fl(S.res[k])}</u>` : ''}</div><div><h4>${U[k].n}</h4>${l ? `<div class="kv"><span><small>Strength</small>${Math.round(p * 10) / 10}</span><span><small>Cost</small>$${fm(c)}</span><span><small>Ready</small>${fl(S.res[k])}</span></div>` : `<p class="req">Build the ${BL[U[k].b].n.toLowerCase()} first (${AB[BL[U[k].b].r]})</p>`}</div>${l ? `<div class="row"><button class="btn sm ${S.f >= c ? 'gold' : ''}" data-u="${k}" data-n="1" ${S.f >= c ? '' : 'disabled'}>Recruit · $${fm(c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f >= c * 5 ? '' : 'disabled'}>×5 · $${fm(c * 5)}</button></div>` : ''}</div>`;
   }
   set($('#units'), u);
+  research();
+}
+
+// Research tree: 4 branches x 4 rows (rank-gated) + your faction's doctrine. Tap a tech, then research it.
+function research() {
+  const S = G.S, rk = rank(), d = docOf('A'), sel = G.tsel || 'a0';
+  const node = (id, n, sub) => { const why = techWhy(id, S.tk, rk), st = S.tk[id] ? 'dn' : S.rs && S.rs.id === id ? 'rs' : why ? 'lk' : 'av';
+    return `<button class="tn ${st}${id === 'doc' ? ' doc' : ''}${sel === id ? ' sel' : ''}" data-tk="${id}">${n}<small>${st === 'dn' ? 'Done' : st === 'rs' ? Math.ceil(S.rs.t) + 's' : sub}</small></button>`; };
+  let h = `<p class="mute">${S.rs ? `Researching <b>${techName(S.rs.id)}</b>, ${Math.ceil(S.rs.t)}s left.` : 'One project at a time. Each rank unlocks a new row.'}</p><div class="tt">${Object.values(TECH).map(b => `<b>${b[0]}</b>`).join('')}`;
+  for (let t = 0; t < 4; t++) for (const b in TECH) h += node(b + t, TECH[b][1][t][0], AB[t] + ' · $' + fm(tcost(b + t)));
+  if (d != null) h += node('doc', DOC[d][0] + ' doctrine', AB[5] + ' + two row-4 techs · $' + fm(tcost('doc')));
+  h += '</div>';
+  if (sel !== 'doc' || d != null) {
+    const why = techWhy(sel, S.tk, rk), [n, fx] = sel === 'doc' ? DOC[d] : TECH[sel[0]][1][+sel[1]], c = tcost(sel), ok = !why && !S.rs && S.f >= c;
+    h += `<div class="card tdet"><h4>${n}</h4><p>${fx}</p><div class="row"><button class="btn sm ${ok ? 'gold' : ''}" data-rs="1" ${ok ? '' : 'disabled'}>${S.tk[sel] ? 'Researched' : S.rs && S.rs.id === sel ? 'Researching' : 'Research $' + fm(c)}<small>${why && !S.tk[sel] ? why : S.rs && S.rs.id !== sel && !S.tk[sel] ? 'Lab busy: ' + techName(S.rs.id) : ''}</small></button></div></div>`;
+  }
+  set($('#tech'), h);
 }
 
 function orders() {
@@ -123,6 +145,7 @@ function promoted(r) {
   const un = [...Object.keys(BL).filter(k => BL[k].r === r).map(k => 'Build: ' + BL[k].n),
     ...UK.filter(u => BL[U[u].b].r === r).map(u => 'Unit: ' + U[u].n),
     ...Object.keys(ABL).filter(k => ABL[k].r === r).map(k => 'Ability: ' + ABL[k].n + ' (' + ABL[k].d.toLowerCase() + ')'),
+    ...(r <= 3 ? ['Research: row ' + (r + 1) + ' of the tech tree'] : r === 5 ? ['Research: your faction doctrine'] : []),
     'Buildings can now be upgraded to level ' + Math.min(6, r + 1), 'All units +5% strength'];
   modal(`<span class="ins">${AB[r]}</span><h2>Promoted</h2><p>You are now ${RANKS[r]}. Unlocked:</p><ul>${un.map(x => `<li>${x}</li>`).join('')}</ul>`, [['Carry on', null, 'gold']]);
 }
@@ -157,6 +180,7 @@ export function initUI() {
     else if (a === 'src') G.useSrc = !G.useSrc;
     else if (a === 'sec') A.secure(sel);
     else if (a === 'fort') A.fortify(sel);
+    else if (a === 'ex') A.export(sel);
     else if (a === 'ab') A.ability(t.dataset.t, sel);
     else if (a === 'auto') { A.assault(sel, true, G.useSrc ? A.src(sel) : null); G.useSrc = false; }
     else if (a === 'fac') { if (A.playAs(+t.dataset.n)) centerOn(HQ); }
@@ -166,6 +190,7 @@ export function initUI() {
   });
   $('#orders').addEventListener('click', e => { const t = e.target.closest('[data-a="sup"]'); if (!t || t.disabled) return; A.supply(); save(); renderUI(); });
   $('#blds').addEventListener('click', e => { const t = e.target.closest('[data-b]'); if (!t || t.disabled) return; A.build(t.dataset.b); save(); renderUI(); });
+  $('#tech').addEventListener('click', e => { const t = e.target.closest('[data-tk],[data-rs]'); if (!t || t.disabled) return; if (t.dataset.tk) G.tsel = t.dataset.tk; else A.research(G.tsel || 'a0'); save(); renderUI(); });
   $('#units').addEventListener('click', e => { const t = e.target.closest('[data-u]'); if (!t || t.disabled) return; A.buy(t.dataset.u, +t.dataset.n); save(); renderUI(); });
   let rs = 0;
   $('#reset').onclick = () => { const b = $('#reset'); if (rs) { reset(); rs = 0; b.textContent = 'New campaign'; $('#end').hidden = true; return; } rs = 1; b.textContent = 'Tap again to wipe progress'; setTimeout(() => { rs = 0; b.textContent = 'New campaign'; }, 3000); };
