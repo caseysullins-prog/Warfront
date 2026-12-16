@@ -2,6 +2,8 @@
 // support cooldowns, minimap and the after-action report. DOM writes only when a value changes.
 import { KIND, SUPPORT, alive } from './model.js';
 import { MODE } from '../../core/state.js';
+import { bust } from './busts.js';
+const BUST = {}, bustOf = (k, side) => BUST[k + side + MODE.id] ||= bust(k, side, MODE.id).replace('<svg', '<svg class="bu" preserveAspectRatio="xMidYMid slice"');
 
 const sv = (b, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${b}</svg>`;
 const FR = '<rect x="2" y="6" width="20" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>';
@@ -110,7 +112,7 @@ export const CSS = `
 #tsq::-webkit-scrollbar{display:none}
 .sc{flex:none;width:112px;height:74px;scroll-snap-align:start;position:relative;display:grid;grid-template-columns:22px 1fr;grid-template-rows:20px 12px 6px 16px;column-gap:5px;row-gap:3px;padding:6px 7px;border-radius:10px;text-align:left;background:linear-gradient(#262f21,#161c13);border:1px solid rgba(98,116,84,.5);color:#dfe4d4}
 .sc::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--a)}
-.sc svg{width:22px;height:20px;color:var(--al,#a5c8f0)}
+.sc svg{width:22px;height:20px;color:var(--al,#a5c8f0)}.sc svg.bu{grid-row:1/-1;width:40px;height:60px;align-self:center;border-radius:6px;margin-left:-2px}.sc:has(svg.bu){width:136px;grid-template-columns:40px 1fr}.sc:has(svg.bu)>*:not(svg){grid-column:2}
 .sc b{align-self:center;font:600 12.5px Oswald,sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc .pp{grid-column:1/3;display:flex;gap:2px;align-items:center}
 .sc .pp i{width:9px;height:9px;border-radius:2px;background:var(--a)}.sc .pp i.d{background:#d9a90c}.sc .pp i.x{background:rgba(255,255,255,.13)}.sc .pp i.m{width:4px;height:9px;margin-left:1px;border-radius:1px;background:#f0c419}.sc .pp i.m.x{background:rgba(255,255,255,.13)}
@@ -197,7 +199,7 @@ function card(T, s, c, sel) {
   c.live = live; c.k = k;
   const lab = st === 'dead' ? ['Lost', 'brk'] : s.rr === 'arm' ? [`Rearming ${Math.ceil(s.rt || 0)}s`, 'pin'] : s.rr ? ['To rearm', 'pin'] : s.kind === 'drone' ? ['Orbiting', ''] : st === 'pinned' ? ['Pinned', 'pin'] : st === 'broken' || st === 'routed' ? [st === 'routed' ? 'Routed' : 'Broken', 'brk'] : [OL[s.ord && s.ord.t] || 'Ready', ''];
   c.el.className = 'sc' + (sel ? ' sel' : '') + (st === 'dead' ? ' dead' : '');
-  c.el.innerHTML = `${KICON[s.kind] || KICON.rifle}<b>${s.name || KIND[s.kind].n}</b><span class="pp">${pips(s)}</span><span class="sb"><i style="width:${Math.min(100, s.sup || 0)}%"></i></span><em class="${lab[1]}">${lab[0]}</em>`;
+  c.el.innerHTML = `${KIND[s.kind].veh ? KICON[s.kind] || KICON.rifle : bustOf(s.kind, s.side)}<b>${s.name || KIND[s.kind].n}</b><span class="pp">${pips(s)}</span><span class="sb"><i style="width:${Math.min(100, s.sup || 0)}%"></i></span><em class="${lab[1]}">${lab[0]}</em>`;
 }
 
 export function updateHud(T, ui) {
