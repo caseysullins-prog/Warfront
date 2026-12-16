@@ -3,7 +3,8 @@
 import { KIND, SUPPORT, alive } from './model.js';
 import { MODE } from '../../core/state.js';
 import { bust } from './busts.js';
-const BUST = {}, bustOf = (k, side) => BUST[k + side + MODE.kit] ||= bust(k, side, MODE.kit).replace('<svg', '<svg class="bu" preserveAspectRatio="xMidYMid slice"');
+import { armyOf } from './render.js';
+const BUST = {}, bustOf = (k, side, a = armyOf(side)) => BUST[k + side + a] ||= bust(k, side, MODE.kit, a).replace('<svg', '<svg class="bu" preserveAspectRatio="xMidYMid slice"');
 
 const sv = (b, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${b}</svg>`;
 const FR = '<rect x="2" y="6" width="20" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>';

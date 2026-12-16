@@ -72,9 +72,23 @@ const INK = 'rgba(18,16,10,.5)', ARMY = {
     tank: ['#5d6a44', '#465236', '#7a885a', '#2e3624'], tcam: ['#4a5638', '#7d7a58'] },
   dead: { k: 'd', camo: ['#5e5c56', '#4c4a45', '#73706a', '#3c3a36', '#86837c'], dig: 0, hel: '#55534e', gear: '#4f4d48', gd: '#3e3c38', pack: '#4a4843',
     tank: ['#34302b', '#24211d', '#46413a', '#161412'], tcam: ['#2a2622', '#3c3630'] },
+  // World Conquest factions (looks from src/ui/art/*): dig 2 = Flecktarn dots; m = [tank, ifv] model
+  euro: { k: 'eu', camo: ['#7f8862', '#2f3a22', '#4b3a26', '#151810', '#5b4630'], dig: 2, hel: '#6c7650', gear: '#5c6446', gd: '#414a2e', pack: '#56603f',
+    tank: ['#58623e', '#434b30', '#8c9468', '#313823'], tcam: ['#5d4a31', '#1b1d15'], m: ['abrams', 'stryker'] },
+  gulf: { k: 'gu', camo: ['#b9a273', '#8a8659', '#7a5a38', '#e0d1a6', '#4a3a27'], dig: 0, hel: '#a8925f', gear: '#9c8558', gd: '#6f5d3b', pack: '#8f7a52',
+    tank: ['#7a7c4c', '#5f6139', '#b3b27c', '#46492b'], tcam: ['#5b4630', '#33401f'], m: ['abrams', 'stryker'] },
+  east: { k: 'ea', camo: ['#66733f', '#2b3a1f', '#6a5634', '#b6b585', '#14170f'], dig: 1, hel: '#5c6838', gear: '#56603a', gd: '#3a4425', pack: '#4e5836',
+    tank: ['#6d7250', '#555b3d', '#a4a77c', '#3d412b'], tcam: ['#4e5538', '#8a8a62'], m: ['t90', 'btr'] },
+  south: { k: 'so', camo: ['#6c7243', '#2c3d1f', '#5a4127', '#17190f', '#b4a774'], dig: 0, hel: '#5f6a3c', gear: '#5a6240', gd: '#3c4226', pack: '#535b39',
+    tank: ['#66733f', '#4d5830', '#a2aa72', '#384224'], tcam: ['#2c3d1f', '#5a4127'], m: ['abrams', 'stryker'] },
+  afr: { k: 'af', camo: ['#a8936a', '#6e4b2c', '#5a6238', '#e2d2a6', '#6b5a3c'], dig: 0, hel: '#8f7c55', gear: '#7d6c4a', gd: '#5a4a31', pack: '#76664a',
+    tank: ['#9a8259', '#7a6645', '#cdb68a', '#64533a'], tcam: ['#5a3f27', '#6d6a40'], m: ['abrams', 'stryker'] },
 };
 const PAL = {};
-export const armyOf = side => ((MODE && MODE.kit === 'pact') === (side === 'A') ? 'ru' : 'us');
+// World Conquest: A wears MODE.me's look, E the rival faction's (setFoe, from startTac); otherwise by campaign kit
+let FOE = null; export const setFoe = f => { FOE = f; };
+const facArmy = f => f.a || (f.kit === 'pact' ? 'ru' : 'us');
+export const armyOf = side => MODE && MODE.me && (side === 'A' || FOE) ? facArmy(side === 'A' ? MODE.me : FOE) : ((MODE && MODE.kit === 'pact') === (side === 'A') ? 'ru' : 'us');
 function pal(side) {
   const a = side === 'X' ? 'dead' : armyOf(side), c = side === 'X' ? '#3a3632' : teamCol(side), key = a + c;
   return PAL[key] || (PAL[key] = { ...ARMY[a], a, c, k: ARMY[a].k + c.slice(1, 4) });
@@ -89,7 +103,7 @@ function cel(c, sh, base, tex, d = 0.7, lw = 0.3) {
 const camoTex = (c, f, R, n, x0, y0, w, h, cols = f.camo) => () => {
   for (let i = 0; i < n; i++) {
     c.fillStyle = cols[1 + (i % (cols.length - 1))]; const x = x0 + R() * w, y = y0 + R() * h;
-    if (f.dig) { const s = 0.3 + R() * 0.4; c.fillRect(x, y, s * 2, s); c.fillRect(x + s, y + s, s, s); } else { oval(c, x, y, 0.5 + R() * 1, 0.35 + R() * 0.6, R() * 3); c.fill(); }
+    if (f.dig === 2) { disc(c, x, y, 0.3 + R() * 0.35); c.fill(); } else if (f.dig) { const s = 0.3 + R() * 0.4; c.fillRect(x, y, s * 2, s); c.fillRect(x + s, y + s, s, s); } else { oval(c, x, y, 0.5 + R() * 1, 0.35 + R() * 0.6, R() * 3); c.fill(); }
   }
 };
 const ln = (c, pts, w, col) => { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.lineWidth = w; c.strokeStyle = col; c.stroke(); };
@@ -152,7 +166,7 @@ const manSpr = (side, pose, wp, fr_ = 0) => { const f = pal(side); return spr(`m
 const shSpr = () => spr('shm', 20, 8, c => { c.fillStyle = rgrad(c, 0, 0, 9, 'rgba(14,18,30,.62)', 'rgba(14,18,30,.5)', 'rgba(14,18,30,0)'); c.save(); c.scale(1, 0.38); disc(c, 0, 0, 9); c.fill(); c.restore(); }, 4);
 
 // ---- vehicle sprites (face +x). model: abrams | t90 | stryker | btr; ph = track animation frame ----
-const MODEL = (side, ifv) => { const a = side === 'X' ? 'us' : armyOf(side); return ifv ? (a === 'ru' ? 'btr' : 'stryker') : (a === 'ru' ? 't90' : 'abrams'); };
+const MODEL = (side, ifv) => { const a = side === 'X' ? 'us' : armyOf(side); return ARMY[a].m ? ARMY[a].m[ifv ? 1 : 0] : ifv ? (a === 'ru' ? 'btr' : 'stryker') : (a === 'ru' ? 't90' : 'abrams'); };
 const DIM = { abrams: [16.5, 8.7], t90: [14, 8.3], stryker: [13.5, 6.6], btr: [14, 6.4] };
 function hullArt(c, f, md, ph) {
   const [L, W] = DIM[md], [b0, b1, b2] = f.tank, R = rnd(md.length * 31), trk = md === 'abrams' || md === 't90';

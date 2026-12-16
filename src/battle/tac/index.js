@@ -1,5 +1,5 @@
 // Command battle entry: overlay DOM, touch/mouse input, game loop, result. Contract in model.js.
-import { G, nm } from '../../core/state.js';
+import { G, nm, MODE } from '../../core/state.js';
 import { emit } from '../../core/bus.js';
 import { ledResult } from '../../core/sim.js';
 import { SUPPORT, alive, sqById } from './model.js';
@@ -7,7 +7,7 @@ import { makeBattle } from './scenario.js';
 import { aiStep } from './ai.js';
 import { step, order, callArty, callAir, result } from './sim.js';
 import { passable } from './geo.js';
-import { initRender, resizeRender, draw, screenToWorld, worldToScreen } from './render.js';
+import { initRender, resizeRender, draw, screenToWorld, worldToScreen, setFoe } from './render.js';
 import { HTML, CSS, resetHud, updateHud, drawMini, mmToWorld, showReport } from './hud.js';
 
 const ZMIN = 0.35, ZMAX = 2.2, cl = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -57,6 +57,7 @@ function mount() {
 
 export function startTac(o) {
   mount(); G.paused = true; O = o;
+  const er = o.b || G.S.r[o.reg]; setFoe(o.foe = MODE.fac && er ? MODE.fac[er.fc | 0] : null); // World Conquest: the rival faction's look
   T = makeBattle(o); T.sel = T.sel || []; T.speed = T.speed || 1; T.paused = 1; T.msgs = T.msgs || [];
   ui = { deploy: true, om: null, sup: null, ret: null, mm: true, done: false, endT: 0, view: null, last: performance.now(), lastTap: null };
   root.hidden = false; root.className = 'dep'; $('#tres').hidden = true; $('#tmm').classList.remove('off'); $('#tmmb').classList.add('on');
