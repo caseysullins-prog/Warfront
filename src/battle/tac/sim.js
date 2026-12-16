@@ -77,6 +77,7 @@ export function order(T, who, ord) {
     if (s.state === 'broken' || s.state === 'routed') { msg(T, `${s.name} won't respond — ${s.state}!`, s.side, s.x, s.y); continue; }
     if (s._K.fly && s.rr && (s.rr === 'arm' || !(s.msl > 0))) { msg(T, `${s.name} is rearming`, s.side, s.x, s.y); continue; }
     let t = ord.t || 'move';
+    if (s.state === 'pinned' && s.side === 'A' && t !== 'retreat' && t !== 'fast' && t !== 'hold') msg(T, `${s.name} is pinned: use Fast or Retreat to pull them out`, s.side, s.x, s.y);
     let x = ord.x, y = ord.y;
     if (s.kind === 'drone') { // drone: every order just moves its orbit (attack = orbit the target, retreat = orbit home)
       const tg = t === 'attack' && byId(T, ord.tgt);
@@ -256,7 +257,7 @@ function addSup(T, s, v) {
   if (s.state === 'dead') return;
   s._hitT = T.time;
   if (s._K.veh) { s.sup = Math.min(40, s.sup + v * 0.1); return; }
-  s.sup = Math.min(100, s.sup + v * 0.3 * (s.sup >= MORALE.pin ? 0.5 : 1) * (1 - 0.08 * s.vet));
+  s.sup = Math.min(100, s.sup + v * 0.24 * (s.sup >= MORALE.pin ? 0.5 : 1) * (1 - 0.08 * s.vet));
 }
 function retreatPath(T, s) {
   const z = T.dz && T.dz[s.side];
@@ -267,7 +268,7 @@ function morale(T, s, dt) {
   const st = s.state;
   if (T.time - s._hitT > 1.5) s.sup = Math.max(0, s.sup - MORALE.rec * (1 + 0.25 * s.vet) * dt);
   else s.sup = Math.max(0, s.sup - 1.5 * dt);
-  if (st === 'routed') return;
+  if (st === 'routed') { if (s.str >= 0.25 && s.sup < 10 && T.time - s._hitT > 10) { s.state = 'ok'; s.ord = { t: 'idle', path: [] }; s._halt = 0; msg(T, `${s.name} regrouped`, s.side, s.x, s.y); } return; }
   if (st === 'broken') {
     if (s.sup < 25 && T.time - s._hitT > 4) { s.state = 'ok'; s.ord = { t: 'idle', path: [] }; s._halt = 0; msg(T, `${s.name} rallied`, s.side, s.x, s.y); }
     return;
@@ -290,16 +291,16 @@ function move(T, s, dt) {
   if (o.t === 'attack') {
     const t = byId(T, o.tgt);
     if (!t || !alive(t)) { o.t = 'idle'; o.path = []; s._pi = 0; }
-    else if (s._t === t) { if (s._pi < o.path.length) { o.path = []; s._pi = 0; s._halt = 0; } }
+    else if (s._t === t && (K.indirect || Math.hypot(t.x - s.x, t.y - s.y) < K.rng * (veh ? 0.7 : 0.5))) { if (s._pi < o.path.length) { o.path = []; s._pi = 0; s._halt = 0; } } // attack = close to effective range, then fight
     else if (T.time - s._rp > 2.5 && T._pfb-- > 0) {
       s._rp = T.time + R() * 0.5;
       const see = spotted(t, s.side), x = see ? t.x : s.side === 'A' ? t.lx : t.lxE, y = see ? t.y : s.side === 'A' ? t.ly : t.lyE;
       if (Math.hypot(x - s.x, y - s.y) > 30) { o.path = findPath(T, s.x, s.y, x, y, veh); s._pi = 0; }
     }
   }
-  const go = s.state !== 'pinned' && s._pi < o.path.length && s._lag < 1;
+  const go = (s.state !== 'pinned' || o.t === 'retreat' || o.t === 'fast') && s._pi < o.path.length && s._lag < 1;
   let mv = 0;
-  const mult = o.t === 'fast' || o.t === 'retreat' ? 1.6 : o.t === 'sneak' ? 0.5 : 1;
+  const mult = (o.t === 'fast' || o.t === 'retreat' ? 1.6 : o.t === 'sneak' ? 0.5 : 1) * (s.state === 'pinned' ? 0.4 : 1); // pinned: crawl
   if (go) {
     const wp = o.path[s._pi], dx = wp[0] - s.x, dy = wp[1] - s.y, d = Math.hypot(dx, dy);
     const k = T.c[clamp(Math.floor(s.y / CS), 0, T.gh - 1) * T.gw + clamp(Math.floor(s.x / CS), 0, T.gw - 1)];
@@ -433,7 +434,8 @@ function shoot(T, s, sx, sy, t, vis, rng, dmg, sup, at, big) {
   if (tv) { tx = t.x; ty = t.y; } else { tm = pickMan(t); if (!tm) return -1; tx = tm.x; ty = tm.y; }
   const d = Math.hypot(tx - sx, ty - sy);
   if (d > rng * 1.25) return -1;
-  let p = 0.4 * (1 - 0.65 * Math.min(1, d / rng)) * (0.35 + 0.65 * vis) * (1 - s.sup / 160) * (1 + 0.12 * s.vet) * (s._mv ? 0.5 : 1);
+  let p = 0.3 * (1 - 0.65 * Math.min(1, d / rng)) // slower firefights leave time to give orders
+    * (0.35 + 0.65 * vis) * (1 - s.sup / 160) * (1 + 0.12 * s.vet) * (s._mv ? 0.5 : 1);
   if (t._mv) p *= t.ord.t === 'fast' ? 0.9 : t.ord.t === 'sneak' ? 0.8 : 0.7;
   if (tv) p *= 0.9; else p *= 1 - coverAt(T, tx, ty) * 0.75;
   const hit = R() < p, sp = 20 + d * 0.08;
@@ -455,7 +457,7 @@ function he(T, s, sx, sy, t, vis) {
 }
 function wound(T, side, t, m, dmg) {
   if (m.st === 'dead') return;
-  if (R() < dmg * 0.35) m.hp = 0; else m.hp -= dmg;
+  if (R() < dmg * 0.25) m.hp = 0; else m.hp -= dmg;
   if (m.hp <= 0) {
     m.hp = 0; m.st = 'dead'; m.dt = T.time;
     if (side && side !== t.side) T.kills[side] += 1;

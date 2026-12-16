@@ -282,7 +282,10 @@ export function makeBattle(o) {
   const pk = plan(pc, ec.tank >= 1), ek = plan(ec, (pc.tank || 0) >= 1), pn = names(pk, pact), en = names(ek, !pact);
   const ev = D > A * 1.4 ? 1 : 0, defSide = T.mode === 'atk' ? 'E' : 'A';
   for (const ob of T.obj) { ob.own = defSide; ob.cap = defSide === 'A' ? 1 : -1; }
-  if (defSide === 'E') { dig('E', ek, en, ev); deploy('A', pk, pn, 0); } else { dig('A', pk, pn, 0); deploy('E', ek, en, ev); }
+  if (defSide === 'E') { dig('E', ek, en, ev); deploy('A', pk, pn, 0); } else {
+    dig('A', pk, pn, 0); deploy('E', ek, en, ev);
+    const y0 = Math.max(260, Math.min(...T.obj.map(o => o.y)) - 160); T.dz.A = { x: 40, y: y0, w: T.W - 80, h: T.H - 40 - y0 }; // defenders place anywhere in their half
+  }
   air('A', pc, pact); air('E', ec, !pact);
   for (const s of T.sq) T.start[s.side] += KIND[s.kind].cost;
   // tube artillery from strength (enemy one less, min 1); rocket artillery (HIMARS/Tornado-S) from comp.arty; jets only for big forces

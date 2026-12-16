@@ -217,4 +217,4 @@ function place(s, x, y) {
   s.lx = x; s.ly = y;
 }
 
-window.__tac = { get: () => T, start: startTac };
+window.__tac = { get: () => T, start: startTac, order: (ids, o) => order(T, ids, o) };
