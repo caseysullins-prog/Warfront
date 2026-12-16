@@ -11,7 +11,6 @@
 //   'order:done' order     an order was completed ({type,txt,$,xp,...})
 //   'supply' amount        supply drop collected
 //   'move:arrive' move     a G.moves entry reached its destination
-//   'offline' amount       "While you were away" earnings collected
 // Personal battle (src/battle) emits its own 'mini:*' events.
 const L = {};
 export const on = (e, f) => { (L[e] = L[e] || []).push(f); };

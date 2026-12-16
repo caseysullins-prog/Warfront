@@ -123,16 +123,10 @@ function promoted(r) {
     'Buildings can now be upgraded to level ' + Math.min(6, r + 1), 'All units +5% strength'];
   modal(`<span class="ins">${AB[r]}</span><h2>Promoted</h2><p>You are now ${RANKS[r]}. Unlocked:</p><ul>${un.map(x => `<li>${x}</li>`).join('')}</ul>`, [['Carry on', null, 'gold']]);
 }
-function awayCheck(sec) {
-  if (sec < 60 || G.over || !G.S.t) return;
-  if (MODE.all) { // World Conquest: the war went on without you
-    const w = A.catchUp(sec), h = Math.round(w.sec / 3600 * 10) / 10;
-    modal(`<h2>While you were away…</h2><p>You were gone ${Math.round(sec / 3600) >= 1 ? Math.round(sec / 3600) + ' h' : Math.round(sec / 60) + ' min'}; ${h >= 1 ? h + ' h' : Math.round(w.sec / 60) + ' min'} of war went on. Your HQ held and your regions dug in.</p><p class="big">${w.gained >= 0 ? '+' : ''}${w.gained} regions</p><p class="mute">Funds ${w.cash >= 0 ? '+' : '-'}$${fm(Math.abs(w.cash))}</p>`, [['Back to command', () => {}, 'gold']]);
-    return;
-  }
-  const a = A.awayPay(sec), m = Math.round(Math.min(sec, 7200) / 60);
-  modal(`<h2>While you were away…</h2><p>The front held for ${m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'}. Your regions kept paying in.</p><p class="big">$${fm(a)}</p>`,
-    [['Collect', () => { G.S.f += a; emit('offline', a); }, 'gold']]);
+function awayCheck(sec) { // World Conquest only: the war went on without you (no money is earned while away)
+  if (sec < 60 || G.over || !G.S.t || !MODE.all) return;
+  const w = A.catchUp(sec), h = Math.round(w.sec / 3600 * 10) / 10;
+    modal(`<h2>While you were away…</h2><p>You were gone ${Math.round(sec / 3600) >= 1 ? Math.round(sec / 3600) + ' h' : Math.round(sec / 60) + ' min'}; ${h >= 1 ? h + ' h' : Math.round(w.sec / 60) + ' min'} of war went on. Your HQ held and your regions dug in.</p><p class="big">${w.gained >= 0 ? '+' : ''}${w.gained} regions</p>`, [['Back to command', () => {}, 'gold']]);
 }
 
 let tt;
@@ -178,7 +172,7 @@ export function initUI() {
   let rs = 0;
   $('#reset').onclick = () => { const b = $('#reset'); if (rs) { reset(); rs = 0; b.textContent = 'New campaign'; $('#end').hidden = true; return; } rs = 1; b.textContent = 'Tap again to wipe progress'; setTimeout(() => { rs = 0; b.textContent = 'New campaign'; }, 3000); };
   $('#again').onclick = () => { reset(); $('#end').hidden = true; };
-  // The world pauses while the page is hidden; coming back pays offline earnings.
+  // The world pauses while the page is hidden; in World Conquest coming back fast-forwards the war.
   awayCheck((Date.now() - (G.S.ts || Date.now())) / 1000);
   let hid = 0;
   document.addEventListener('visibilitychange', () => {

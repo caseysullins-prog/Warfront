@@ -334,9 +334,8 @@ export const A = {
     const S = G.S, own0 = cnt('A'), f0 = S.f, s = Math.min(sec * 0.1, 2 * 3600); // cushion: away time counts at 10%, max 2 h of war
     G.ff = 1; mute.on = 1; const was = G.paused; G.paused = false;
     try { for (let t = 0; t < s; t += 10) tick(10); } finally { G.ff = 0; mute.on = 0; G.paused = was; }
-    save(); emit('change'); return { sec: s, gained: cnt('A') - own0, cash: Math.round(S.f - f0) };
+    S.f = f0; save(); emit('change'); return { sec: s, gained: cnt('A') - own0 }; // money is only earned while playing
   },
-  awayPay: sec => Math.round(inc() * Math.min(sec, 7200) * 0.3),
 };
 if (!G.S.ord.length) fillOrders();
 export { cnt };

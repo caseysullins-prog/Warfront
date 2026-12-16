@@ -161,7 +161,7 @@ const SLOT = n => KEY + '-slot' + n;
 export function saveSlot(n) { try { save(); localStorage.setItem(SLOT(n), localStorage.getItem(KEY)); return true; } catch (e) { return false; } }
 export function loadSlot(n) {
   const s = load(SLOT(n)); if (!s) return false;
-  G.B = s.bt || []; G.moves = s.mv || []; delete s.bt; delete s.mv; s.ts = Date.now(); // no offline payout for slot time
+  G.B = s.bt || []; G.moves = s.mv || []; delete s.bt; delete s.mv; s.ts = Date.now(); // slot time doesn't count as time away
   G.S = s; G.sel = null; G.force = ZERO(); G.over = false; save(); return true;
 }
 export function slotInfo(n) {
