@@ -74,7 +74,7 @@ const INK = 'rgba(18,16,10,.5)', ARMY = {
     tank: ['#34302b', '#24211d', '#46413a', '#161412'], tcam: ['#2a2622', '#3c3630'] },
 };
 const PAL = {};
-export const armyOf = side => ((MODE && MODE.id === 'pact') === (side === 'A') ? 'ru' : 'us');
+export const armyOf = side => ((MODE && MODE.kit === 'pact') === (side === 'A') ? 'ru' : 'us');
 function pal(side) {
   const a = side === 'X' ? 'dead' : armyOf(side), c = side === 'X' ? '#3a3632' : teamCol(side), key = a + c;
   return PAL[key] || (PAL[key] = { ...ARMY[a], a, c, k: ARMY[a].k + c.slice(1, 4) });

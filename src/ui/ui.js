@@ -46,7 +46,10 @@ function panel() {
   const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: facN(sel), N: 'Neutral' }[r.o];
   let h = `<div class="ph o${r.o}"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}"><i></i>${own}</span>${r.fort ? ` <span class="tag F">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
   if (r.comp) h += `<div class="chips">${chips(r.comp)}</div>`;
-  if (S.pick) { set(P, h + (r.o === 'N' ? `<p class="mute">Your nation starts here with 25 troops. Neutral strength nearby decides how hard the early game is.</p><button class="btn gold blk" data-a="found">Establish HQ here</button>` : `<p class="mute">Held by the ${MODE.e}. Pick a neutral region to found your nation.</p>`)); return; }
+  if (S.pick) { // World Conquest: choose a faction by tapping its territory
+    const f = r.o === 'E' && MODE.fac[r.fc | 0], K = ['inf', 'tank', 'arty', 'heli', 'drone'];
+    set(P, h + (f ? `<p class="mute">${f.n}: ${MODE.fac.length - 1} rival factions, every region a target. Signature unit +25%: <b>${f.u[K.indexOf(f.spec)]}</b>.</p><div class="chips">${f.u.slice(1, 5).map(n => `<span class="chip">${n}</span>`).join('')}</div><button class="btn gold blk" data-a="fac" data-n="${r.fc | 0}">Play as ${f.n}</button>` : `<p class="mute">Neutral land. Tap a coloured territory to pick a faction.</p>`)); return;
+  }
   if (bt) {
     const al = bt.side === 'A', ap = Math.round(bt.atk), dp = Math.round(bt.def ?? r.p), w = Math.round((al ? bt.prog : 1 - bt.prog) * 100);
     h += `<div class="alert">${al ? 'Your assault is under way' : 'Under attack from ' + nm(bt.from)} · ${Math.ceil(bt.t)}s left
@@ -90,7 +93,7 @@ function base() {
   let u = '';
   for (const k of UK) {
     const p = upw(k), l = S.b[U[k].b];
-    u += `<div class="ucard${l ? '' : ' lock'}"><div class="thumb">${art(k, MODE.id)}${l ? `<u>×${fl(S.res[k])}</u>` : ''}</div><div><h4>${U[k].n}</h4>${l ? `<div class="kv"><span><small>Strength</small>${Math.round(p * 10) / 10}</span><span><small>Cost</small>$${fm(U[k].c)}</span><span><small>Ready</small>${fl(S.res[k])}</span></div>` : `<p class="req">Build the ${BL[U[k].b].n.toLowerCase()} first (${AB[BL[U[k].b].r]})</p>`}</div>${l ? `<div class="row"><button class="btn sm ${S.f >= U[k].c ? 'gold' : ''}" data-u="${k}" data-n="1" ${S.f >= U[k].c ? '' : 'disabled'}>Recruit · $${fm(U[k].c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f >= U[k].c * 5 ? '' : 'disabled'}>×5 · $${fm(U[k].c * 5)}</button></div>` : ''}</div>`;
+    u += `<div class="ucard${l ? '' : ' lock'}"><div class="thumb">${art(k, MODE.kit)}${l ? `<u>×${fl(S.res[k])}</u>` : ''}</div><div><h4>${U[k].n}</h4>${l ? `<div class="kv"><span><small>Strength</small>${Math.round(p * 10) / 10}</span><span><small>Cost</small>$${fm(U[k].c)}</span><span><small>Ready</small>${fl(S.res[k])}</span></div>` : `<p class="req">Build the ${BL[U[k].b].n.toLowerCase()} first (${AB[BL[U[k].b].r]})</p>`}</div>${l ? `<div class="row"><button class="btn sm ${S.f >= U[k].c ? 'gold' : ''}" data-u="${k}" data-n="1" ${S.f >= U[k].c ? '' : 'disabled'}>Recruit · $${fm(U[k].c)}</button><button class="btn sm" data-u="${k}" data-n="5" ${S.f >= U[k].c * 5 ? '' : 'disabled'}>×5 · $${fm(U[k].c * 5)}</button></div>` : ''}</div>`;
   }
   set($('#units'), u);
 }
@@ -122,11 +125,6 @@ function promoted(r) {
     ...Object.keys(ABL).filter(k => ABL[k].r === r).map(k => 'Ability: ' + ABL[k].n + ' (' + ABL[k].d.toLowerCase() + ')'),
     'Buildings can now be upgraded to level ' + Math.min(6, r + 1), 'All units +5% strength'];
   modal(`<span class="ins">${AB[r]}</span><h2>Promoted</h2><p>You are now ${RANKS[r]}. Unlocked:</p><ul>${un.map(x => `<li>${x}</li>`).join('')}</ul>`, [['Carry on', null, 'gold']]);
-}
-function awayCheck(sec) { // World Conquest only: the war went on without you (no money is earned while away)
-  if (sec < 60 || G.over || !G.S.t || !MODE.all) return;
-  const w = A.catchUp(sec), h = Math.round(w.sec / 3600 * 10) / 10;
-    modal(`<h2>While you were away…</h2><p>You were gone ${Math.round(sec / 3600) >= 1 ? Math.round(sec / 3600) + ' h' : Math.round(sec / 60) + ' min'}; ${h >= 1 ? h + ' h' : Math.round(w.sec / 60) + ' min'} of war went on. Your HQ held and your regions dug in.</p><p class="big">${w.gained >= 0 ? '+' : ''}${w.gained} regions</p>`, [['Back to command', () => {}, 'gold']]);
 }
 
 let tt;
@@ -161,7 +159,7 @@ export function initUI() {
     else if (a === 'fort') A.fortify(sel);
     else if (a === 'ab') A.ability(t.dataset.t, sel);
     else if (a === 'auto') { A.assault(sel, true, G.useSrc ? A.src(sel) : null); G.useSrc = false; }
-    else if (a === 'found') { if (A.found(sel)) centerOn(sel); }
+    else if (a === 'fac') { if (A.playAs(+t.dataset.n)) centerOn(HQ); }
     else if (a === 'lead' || a === 'qlead') { const o = A.assault(sel, false, G.useSrc ? A.src(sel) : null); G.useSrc = false; if (o) cinematic(sel, 'atk', () => (a === 'lead' ? startTac : startMini)(o)); }
     else if (a === 'def' || a === 'qdef') { const b = busy(sel); if (b && b.side === 'E') { const o = { mode: 'def', reg: sel, A: G.S.r[sel].p, D: b.atk, b, comp: G.S.r[sel].comp }; G.paused = true; cinematic(sel, 'def', () => (a === 'def' ? startTac : startMini)(o)); } }
     save(); renderUI();
@@ -172,12 +170,10 @@ export function initUI() {
   let rs = 0;
   $('#reset').onclick = () => { const b = $('#reset'); if (rs) { reset(); rs = 0; b.textContent = 'New campaign'; $('#end').hidden = true; return; } rs = 1; b.textContent = 'Tap again to wipe progress'; setTimeout(() => { rs = 0; b.textContent = 'New campaign'; }, 3000); };
   $('#again').onclick = () => { reset(); $('#end').hidden = true; };
-  // The world pauses while the page is hidden; in World Conquest coming back fast-forwards the war.
-  awayCheck((Date.now() - (G.S.ts || Date.now())) / 1000);
-  let hid = 0;
+  // The world pauses while the page is hidden: no offline play in any mode.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { G.away = true; hid = Date.now(); save(); }
-    else { G.away = false; if (hid) awayCheck((Date.now() - hid) / 1000); hid = 0; }
+    if (document.hidden) { G.away = true; save(); }
+    else G.away = false;
   });
   // map controls
   const mid = () => { const r = $('#map').getBoundingClientRect(); return [r.width / 2, r.height / 2]; };

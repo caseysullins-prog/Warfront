@@ -275,7 +275,7 @@ export function makeBattle(o) {
   spots.sort((p, q) => p[0] - q[0]);
   T.obj = spots.map(([i, j, n], k) => { const [a, b] = nearest(clamp(i, 2, gw - 3), clamp(j, 27, 53), okObj); return { id: 'ABC'[k], name: OBJN[n] || n, x: (a + 0.5) * CS, y: (b + 0.5) * CS, r: 70, own: null, cap: 0 }; });
   // forces
-  const pact = MODE.id === 'pact', A = o.A || 10, D = o.D || 10;
+  const pact = MODE.kit === 'pact', A = o.A || 10, D = o.D || 10;
   // enemy support scales with how much it outnumbers us, not just its size (so even fights get comparable artillery)
   const big = D >= A * 1.4, pc = o.comp || { inf: A, tank: A >= 12 ? A / 12 : 0 };
   const ec = o.ecomp || { inf: Math.max(6, D * 0.65), tank: D >= 10 ? D / 12 : 0, arty: D >= 15 && (big || R() < 0.35) ? (D >= A * 2 && D >= 40 ? 2 : 1) : 0, heli: D >= 30 && (big || R() < 0.4) ? Math.min(2, D / 40) : 0, drone: D >= 45 && (big || R() < 0.35) ? 1 : 0 };

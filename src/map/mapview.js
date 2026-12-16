@@ -12,8 +12,8 @@ let palFor = '';
 // Region colour: World Conquest factions each have their own colour (fill d, selected h, badge c).
 const colOf = (tab, k) => { const r = G.S.r[k]; return r.o === 'E' && MODE.fac ? MODE.fac[r.fc | 0][tab === BADGE ? 'c' : tab === COL_HI ? 'h' : 'd'] : tab[r.o]; };
 function syncPalette() {
-  if (palFor === MODE.id) return; palFor = MODE.id; const s = MODE.id === 'pact', w = MODE.id === 'world';
-  [[COL, '#2a63a4', '#9e3125', '#2f7d45'], [COL_HI, '#3d82cc', '#c64231', '#43a05e'], [BADGE, '#4a90e2', '#e0513b', '#4caf6a']].forEach(([o, b, r, g]) => { o.A = w ? g : s ? r : b; o.E = s ? b : r; });
+  const me = MODE.me, key = MODE.id + (me ? me.n : ''); if (palFor === key) return; palFor = key; const s = MODE.id === 'pact';
+  [[COL, '#2a63a4', '#9e3125', 'd'], [COL_HI, '#3d82cc', '#c64231', 'h'], [BADGE, '#4a90e2', '#e0513b', 'c']].forEach(([o, b, r, f]) => { o.A = me ? me[f] : s ? r : b; o.E = s ? b : r; });
 }
 
 let cv, cx, wrap, dpr = 1, cw = 0, ch = 0;

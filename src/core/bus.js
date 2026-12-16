@@ -14,5 +14,4 @@
 // Personal battle (src/battle) emits its own 'mini:*' events.
 const L = {};
 export const on = (e, f) => { (L[e] = L[e] || []).push(f); };
-export const mute = { on: 0 }; // set while the world fast-forwards (World Conquest catch-up): no sounds, toasts or cards
-export const emit = (e, d) => { if (mute.on) return; for (const f of L[e] || []) { try { f(d); } catch (err) { console.error(err); } } };
+export const emit = (e, d) => { for (const f of L[e] || []) { try { f(d); } catch (err) { console.error(err); } } };

@@ -57,7 +57,6 @@ const START_PACT = {
   use: ['E', 60], usm: ['E', 20], tex: ['E', 18], usw: ['E', 18], ala: ['E', 10], cnw: ['E', 10], cne: ['E', 12],
   uk: ['E', 18], fra: ['E', 18], ibe: ['E', 12], ger: ['E', 22], ita: ['E', 14], sca: ['E', 16], jpn: ['E', 16], aus: ['E', 10], ...BIG_NEUTRALS,
 };
-const START_WORLD = { mos: ['E', 60], vol: ['E', 30], sib: ['E', 22], rfe: ['E', 22], kaz: ['E', 25], mng: ['E', 18], ...BIG_NEUTRALS };
 export const START = {
   use: ['A', 20], usm: ['A', 8], tex: ['A', 8], usw: ['A', 8], ala: ['A', 8], cnw: ['A', 6], cne: ['A', 6],
   uk: ['A', 10], fra: ['A', 10], ibe: ['A', 7], ger: ['A', 12], ita: ['A', 8], sca: ['A', 12], jpn: ['A', 10], aus: ['A', 6],
@@ -67,14 +66,14 @@ export const START = {
 
 // ---- game modes: same engine, different side, map, names and save ----
 export const MODES = {
-  liberty: { id: 'liberty', n: 'Operation Liberty', side: 'USA', p: 'Allied', pp: 'the Allies', e: 'Iron Pact', hq: 'use', cap: 'mos', key: 'warfront3', start: START,
+  liberty: { id: 'liberty', kit: 'liberty', n: 'Operation Liberty', side: 'USA', p: 'Allied', pp: 'the Allies', e: 'Iron Pact', hq: 'use', cap: 'mos', key: 'warfront3', start: START,
     core: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], view: ['usw', 'use', 'uk', 'mos', 'tur', 'sca'], eProd: 1,
     blurb: 'Lead the US-led Allies against the Iron Pact. Capture Moscow to win.',
     intro: 'War has broken out. The Iron Pact is pushing west and you have been handed a US command.',
     ranks: RANKS.slice(), ab: AB.slice(), units: { inf: 'Infantry squad', tank: 'M1A2 Abrams', arty: 'M142 HIMARS', heli: 'AH-64 Apache', drone: 'MQ-9 Reaper' }, b2: 'B-2 strike',
     short: { inf: 'Inf', tank: 'Abrams', arty: 'HIMARS', heli: 'Apache', drone: 'Reaper', at: 'Javelin' },
     kind: { inf: 'Infantry', tank: 'Main battle tank', arty: 'Rocket artillery', heli: 'Attack helicopter', drone: 'Strike drone' } },
-  pact: { id: 'pact', n: 'Operation Iron Tide', side: 'Iron Pact', p: 'Iron Pact', pp: 'the Iron Pact', e: 'Atlantic Coalition', hq: 'mos', cap: 'use', key: 'warfront3-pact', start: START_PACT,
+  pact: { id: 'pact', kit: 'pact', n: 'Operation Iron Tide', side: 'Iron Pact', p: 'Iron Pact', pp: 'the Iron Pact', e: 'Atlantic Coalition', hq: 'mos', cap: 'use', key: 'warfront3-pact', start: START_PACT,
     core: ['use', 'usm', 'tex', 'usw', 'cne', 'uk'], view: ['ger', 'mos', 'kaz', 'tur', 'sca', 'ukr'], eProd: 0.55, incMul: 2.2,
     blurb: 'Command the Iron Pact from Moscow and break the Atlantic Coalition. Capture the US East Coast to win.',
     intro: 'The Atlantic Coalition has mobilized on every front. You command the Iron Pact from Moscow.',
@@ -87,30 +86,49 @@ export const MODES = {
 // World Conquest: same engine; you found your nation in any free region and take the world, slowly.
 // One AI faction per continent; each starts with half of it (grown out from its core), the rest is neutral.
 // Iron Pact stays first: older World Conquest saves have enemy regions without a faction tag (= faction 0).
+// u: unit names [inf, tank, arty, heli, drone, anti-tank]; kit: which art/battle sprites they use; spec: signature unit (+25% strength).
 const FACTIONS = [
-  { n: 'Iron Pact', c: '#e0513b', d: '#9e3125', h: '#c64231', core: 'mos', cont: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'] },
-  { n: 'Atlantic Coalition', c: '#4a90e2', d: '#2a63a4', h: '#3d82cc', core: 'use', cont: ['use', 'usm', 'tex', 'usw', 'ala', 'cnw', 'cne', 'mex', 'cam'] },
-  { n: 'Euro Accord', c: '#9a7ae0', d: '#5f4a9c', h: '#7a62bd', core: 'ger', cont: ['uk', 'fra', 'ibe', 'ger', 'ita', 'bal', 'sca', 'pol', 'ukr'] },
-  { n: 'Eastern Concord', c: '#e08a3b', d: '#9a5a1f', h: '#bd7230', core: 'chn', cont: ['chn', 'chs', 'kor', 'jpn', 'ind', 'sea', 'phl', 'ins', 'aus'] },
-  { n: 'Gulf Compact', c: '#d9c23b', d: '#8f7d20', h: '#b39e2c', core: 'sau', cont: ['tur', 'lev', 'irn', 'sau', 'afp'] },
-  { n: 'Southern League', c: '#3bb3a6', d: '#23786f', h: '#2f968b', core: 'bra', cont: ['col', 'per', 'bra', 'arg'] },
-  { n: 'Pan-African Front', c: '#c9785a', d: '#86472f', h: '#a85d42', core: 'con', cont: ['maf', 'egy', 'sah', 'eth', 'con', 'saf'] },
+  { n: 'Iron Pact', c: '#e0513b', d: '#9e3125', h: '#c64231', core: 'mos', cont: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], kit: 'pact', spec: 'tank',
+    u: ['Motor rifle squad', 'T-90M Proryv', 'Tornado-S', 'Ka-52 Alligator', 'S-70 Okhotnik', 'Kornet'] },
+  { n: 'Atlantic Coalition', c: '#4a90e2', d: '#2a63a4', h: '#3d82cc', core: 'use', cont: ['use', 'usm', 'tex', 'usw', 'ala', 'cnw', 'cne', 'mex', 'cam'], kit: 'liberty', spec: 'heli',
+    u: ['Infantry squad', 'M1A2 Abrams', 'M142 HIMARS', 'AH-64 Apache', 'MQ-9 Reaper', 'Javelin'] },
+  { n: 'Euro Accord', c: '#9a7ae0', d: '#5f4a9c', h: '#7a62bd', core: 'ger', cont: ['uk', 'fra', 'ibe', 'ger', 'ita', 'bal', 'sca', 'pol', 'ukr'], kit: 'liberty', spec: 'arty',
+    u: ['Panzergrenadiers', 'Leopard 2A7', 'M270 MARS II', 'Tiger UHT', 'Eurodrone', 'Spike'] },
+  { n: 'Eastern Concord', c: '#e08a3b', d: '#9a5a1f', h: '#bd7230', core: 'chn', cont: ['chn', 'chs', 'kor', 'jpn', 'ind', 'sea', 'phl', 'ins', 'aus'], kit: 'pact', spec: 'drone',
+    u: ['Mechanized infantry', 'Type 99A', 'PHL-16', 'Z-10', 'Wing Loong II', 'HJ-12'] },
+  { n: 'Gulf Compact', c: '#d9c23b', d: '#8f7d20', h: '#b39e2c', core: 'sau', cont: ['tur', 'lev', 'irn', 'sau', 'afp'], kit: 'liberty', spec: 'drone',
+    u: ['Commando squad', 'Altay', 'T-300 Kasirga', 'T129 ATAK', 'Bayraktar TB2', 'OMTAS'] },
+  { n: 'Southern League', c: '#3bb3a6', d: '#23786f', h: '#2f968b', core: 'bra', cont: ['col', 'per', 'bra', 'arg'], kit: 'liberty', spec: 'arty',
+    u: ['Fuzileiros', 'Leopard 1A5', 'Astros II', 'AS550 Fennec', 'Hermes 450', 'MSS-1.2'] },
+  { n: 'Pan-African Front', c: '#c9785a', d: '#86472f', h: '#a85d42', core: 'con', cont: ['maf', 'egy', 'sah', 'eth', 'con', 'saf'], kit: 'pact', spec: 'inf',
+    u: ['Rifle company', 'Olifant Mk2', 'Bateleur', 'Rooivalk', 'Seeker 400', 'Ingwe'] },
 ];
 MODES.world = { ...MODES.liberty, id: 'world', n: 'World Conquest', side: 'Free', p: 'your nation', pp: 'your nation', e: 'rival factions', key: 'warfront3-world', start: {}, fac: FACTIONS, hq: null,
   core: FACTIONS.map(f => f.core), view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], eProd: 0.15, eCap: 60, incMul: 3, eGap: 900, all: 1,
-  blurb: 'Seven factions each hold half a continent. Found your nation in any free region and take the whole world. The world keeps moving while you are away.',
-  intro: 'Choose where your nation begins. Tap any free region, then Establish HQ.' };
+  blurb: 'Seven factions each hold half a continent. Pick one and take the whole world.',
+  intro: 'Choose your faction: tap any coloured territory on the map.' };
 export let MODE = MODES.liberty;
 export const setHQ = k => { HQ = k; };
 function applyMode(id) {
   MODE = MODES[id] || MODES.liberty; HQ = MODE.hq || 'use'; CAPITAL = MODE.cap; KEY = MODE.key; MODE.coreSet = new Set(MODE.core);
+  if (MODE.fac) Object.assign(MODE, { kit: 'liberty', spec: null, me: null }); // until a faction is picked (setFac)
+  names();
+}
+// World Conquest: play as faction i (unit names, kit, signature unit, colour).
+export function setFac(i) {
+  const f = MODE.fac[i], K = MODES[f.kit], u = f.u, keys = ['inf', 'tank', 'arty', 'heli', 'drone'];
+  Object.assign(MODE, { kit: f.kit, spec: f.spec, me: f, p: f.n, pp: 'the ' + f.n, ranks: K.ranks, ab: K.ab, kind: K.kind,
+    units: Object.fromEntries(keys.map((k, j) => [k, u[j]])), short: { ...Object.fromEntries(keys.map((k, j) => [k, j ? u[j].split(' ')[0] : 'Inf'])), at: u[5] } });
+  names();
+}
+function names() {
   RANKS.splice(0, 10, ...MODE.ranks); AB.splice(0, 10, ...MODE.ab);
   for (const u in MODE.units) U[u].n = MODE.units[u]; ABL.b2.n = MODE.b2;
   const sh = MODE.short; BL.motor.d = `Builds ${sh.tank} tanks. +25% tank strength per level`; BL.arty.d = `Builds ${sh.arty} launchers. +25% per level`;
   BL.air.d = `Builds ${sh.heli} helicopters. +25% per level`; BL.drone.d = `Builds ${sh.drone} drones. +25% per level`;
-  ABL.b2.d = MODE.id === 'pact' ? 'Strategic bombers: -50% strength' : 'Stealth bombers: -50% strength';
+  ABL.b2.d = MODE.kit === 'pact' ? 'Strategic bombers: -50% strength' : 'Stealth bombers: -50% strength';
   // USA is always blue and the Iron Pact always red: when you play the Iron Pact, the player's color is red.
-  if (typeof document !== 'undefined') { document.documentElement.classList.toggle('pact', MODE.id === 'pact'); document.documentElement.classList.toggle('world', MODE.id === 'world'); }
+  if (typeof document !== 'undefined') { document.documentElement.classList.toggle('pact', MODE.id === 'pact'); document.documentElement.style.setProperty('--a', MODE.me ? MODE.me.c : ''); }
 }
 export const ZERO = () => ({ inf: 0, tank: 0, arty: 0, heli: 0, drone: 0 });
 
@@ -146,13 +164,13 @@ export const save = () => { try { G.S.ts = Date.now(); localStorage.setItem(KEY,
 // moves: things travelling [{side, kind:'convoy'|'reinf'|'para'|'bomber', from, to, t, dur, units, pw?, at?, ab?}]
 const L0 = load();
 export const G = { S: L0 || fresh(), B: (L0 && L0.bt) || [], moves: (L0 && L0.mv) || [], sel: null, force: ZERO(), paused: false, over: false, away: false };
-delete G.S.bt; delete G.S.mv; if (G.S.hq) HQ = G.S.hq;
+delete G.S.bt; delete G.S.mv; if (G.S.hq) HQ = G.S.hq; if (MODE.fac && G.S.fac != null) setFac(G.S.fac);
 // Switch game mode: loads that mode's autosave (or a fresh campaign). Callers emit 'change'.
 export function setMode(id) {
   if (MODE.id !== id) save();
   applyMode(id); try { localStorage.setItem(MODE_KEY, MODE.id); } catch (e) { /* ignore */ }
   const s = load(); G.S = s || fresh(); G.B = (s && s.bt) || []; G.moves = (s && s.mv) || []; delete G.S.bt; delete G.S.mv;
-  if (G.S.hq) HQ = G.S.hq;
+  if (G.S.hq) HQ = G.S.hq; if (MODE.fac && G.S.fac != null) setFac(G.S.fac);
   G.sel = null; G.force = ZERO(); G.over = false; return !!s;
 }
 
@@ -173,7 +191,7 @@ const rank0 = xp => { let i = 0; while (i < 9 && xp >= RXP[i + 1]) i++; return i
 // ---- derived helpers ----
 export const rank = () => { let i = 0; while (i < 9 && G.S.xp >= RXP[i + 1]) i++; return i; };
 // Strength of one unit: base x building level (+25%/level) x rank (+5%/rank).
-export const sp = u => U[u].p * (1 + 0.25 * Math.max(0, (G.S.b[U[u].b] || 1) - 1)) * (1 + 0.05 * rank());
+export const sp = u => U[u].p * (MODE.spec === u ? 1.25 : 1) * (1 + 0.25 * Math.max(0, (G.S.b[U[u].b] || 1) - 1)) * (1 + 0.05 * rank());
 export const upw = u => (G.S.b[U[u].b] ? sp(u) : 0); // 0 = cannot recruit yet
 export const cpow = c => UK.reduce((s, u) => s + (c[u] || 0) * sp(u), 0);
 export const scale = (c, f) => { for (const u of UK) c[u] = (c[u] || 0) * Math.max(0, f); return c; };

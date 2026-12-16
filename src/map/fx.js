@@ -11,7 +11,7 @@ const BLUE = ['#dcecff', '#0b1f33', '#74a8e2'], RED = ['#ffdcd3', '#3d0f09', '#e
 const FC = { A: BLUE, E: RED, N: ['#dfe3d3', '#242a1f', '#9aa088'] };
 const FIRE = { b: '170,215,255', r: '255,176,120', n: '235,225,185' };
 const fireCol = side => side === 'N' ? FIRE.n : (side === 'A') !== pact() ? FIRE.b : FIRE.r;
-const pact = () => MODE.id === 'pact';
+const pact = () => MODE.kit === 'pact';
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---- token slots: points inside each region around its label ----
