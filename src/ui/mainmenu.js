@@ -7,7 +7,7 @@ import { emit } from '../core/bus.js';
 import { openMenu } from './menu.js';
 
 const BLUE = '#4a90e2', RED = '#e0513b';
-const SIDE = { liberty: { c: BLUE, tag: 'United States', foe: 'Iron Pact', fc: RED }, pact: { c: RED, tag: 'Iron Pact', foe: 'Atlantic Coalition', fc: BLUE }, world: { c: BLUE, tag: 'Your nation', foe: 'Iron Pact', fc: RED } };
+const SIDE = { liberty: { c: BLUE, tag: 'United States', foe: 'Iron Pact', fc: RED }, pact: { c: RED, tag: 'Iron Pact', foe: 'Atlantic Coalition', fc: BLUE }, world: { c: '#4caf6a', tag: 'Your nation', foe: '7 rival factions', fc: RED } };
 const $ = s => document.querySelector(s);
 const title = $('#title');
 

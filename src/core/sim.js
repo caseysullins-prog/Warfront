@@ -1,6 +1,6 @@
 // Simulation: economy, attrition battles, enemy + allied AI, travel, abilities, orders. No DOM here.
 import { G, U, UK, BL, ABL, RANKS, NB, HQ, CAPITAL, ZERO, FORT, INC, fresh, save, rank, upw, inc, nm, cpow, odds, busy, cnt,
-  scale, addc, sync, hit, mix, travel, front, hops, fm, MODE, TOTAL, setHQ } from './state.js';
+  scale, addc, sync, hit, mix, travel, front, hops, fm, MODE, TOTAL, setHQ, facN } from './state.js';
 import { emit, mute } from './bus.js';
 
 // ---- tuning (tools/balance.mjs runs whole campaigns to pick these) ----
@@ -42,10 +42,10 @@ function capture(k, comp, d0, how) {
   if (!ai) emit('capture:choice', k);
   if (!G.S.won && (MODE.all ? cnt('A') === TOTAL : k === CAPITAL)) end(true);
 }
-export function fall(k, p) {
+export function fall(k, p, fc) {
   if (G.ff && k === HQ) { G.S.r[k].p = Math.max(G.S.r[k].p, 10); return; } // away cushion: the HQ always holds
-  const r = G.S.r[k], was = r.o; r.o = 'E'; r.p = Math.max(3, p); delete r.comp; r.fort = 0;
-  if (was === 'A') { log(nm(k) + ' fell to the ' + MODE.e, 1); toast(nm(k) + ' has fallen!'); } else log('The ' + MODE.e + ' seized ' + nm(k), 1);
+  const r = G.S.r[k], was = r.o; r.o = 'E'; r.fc = fc; r.p = Math.max(3, p); delete r.comp; r.fort = 0;
+  if (was === 'A') { log(nm(k) + ' fell to the ' + facN(k), 1); toast(nm(k) + ' has fallen!'); } else log('The ' + facN(k) + ' seized ' + nm(k), 1);
   emit('fall', k);
   if (k === HQ) end(false);
 }
@@ -80,7 +80,7 @@ function done(b, won) {
       if (b.atk >= 0.5) { if (src && src.o === 'A') { addc(src.comp, b.comp); sync(src); } else addc(S.res, b.comp); }
       gain(3); log('Assault on ' + nm(b.to) + ' was pushed back', !b.ai);
     }
-  } else if (won) fall(b.to, b.atk);
+  } else if (won) fall(b.to, b.atk, b.fc);
   else {
     if (src && src.o === 'E') src.p += b.atk;
     if (r.o === 'A') { log('Held the line at ' + nm(b.to)); gain(8); }
@@ -112,43 +112,46 @@ function arrive(m) {
     const dmg = Math.max(1, r.p * T.raid * (1 - Math.min(0.75, 0.25 * S.b.aa))); hit(r, dmg);
     log(`${MODE.e} bombers raided ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? ', AA fire cut the damage' : ''}`, 1); emit('raid', { k: m.to }); return;
   }
-  if (r.o === 'E') { r.p += m.pw; return; }
+  if (r.o === 'E' && (r.fc | 0) === (m.fc | 0)) { r.p += m.pw; return; }
   if (m.kind === 'reinf') { const s = S.r[m.from]; if (s.o === 'E') s.p += m.pw; return; }
-  const b = G.B.find(x => x.to === m.to && x.side === 'E');
+  const b = G.B.find(x => x.to === m.to && x.side === 'E' && (x.fc | 0) === (m.fc | 0));
   if (b) { b.atk += m.pw; b.t = Math.max(b.t, 8); return; }
-  battle('E', m.from, m.to, m.pw);
+  battle('E', m.from, m.to, m.pw, { fc: m.fc });
   if (r.o === 'A') { log(`${MODE.e} attacking ${nm(m.to)} with ${Math.round(m.pw)} strength`, 1); toast(nm(m.to) + ' is under attack!'); }
 }
 
 // ---- Iron Pact AI ----
 const eTargeted = n => G.B.some(b => b.to === n && b.side === 'E') || G.moves.some(m => m.side === 'E' && m.kind === 'convoy' && m.to === n);
-function eOffensive() {
-  const S = G.S, want = Math.min(4, 1 + Math.floor(S.t / T.offT));
-  if (G.B.filter(b => b.side === 'E').length + G.moves.filter(m => m.side === 'E' && m.kind === 'convoy').length >= want) return;
-  if (MODE.eGap && S.t < (S.eg || 0)) return; // slow campaigns: minimum seconds between new offensives
+function eOffensive() { for (let f = 0; f < (MODE.fac ? MODE.fac.length : 1); f++) eOff(f); }
+function eOff(f) {
+  const S = G.S, want = Math.min(4, 1 + Math.floor(S.t / T.offT)), mine = x => x.side === 'E' && (x.fc | 0) === f;
+  if (G.B.filter(mine).length + G.moves.filter(m => mine(m) && m.kind === 'convoy').length >= want) return;
+  const eg = typeof S.eg === 'object' ? S.eg : (S.eg = {});
+  if (MODE.eGap && S.t < (eg[f] || 0)) return; // slow campaigns: minimum seconds between a faction's offensives
   let best = null, bs = 0;
   for (const k in S.r) {
-    const r = S.r[k], av = (r.p - keep(k)) * 0.7; if (r.o !== 'E' || av < 6) continue;
+    const r = S.r[k], av = (r.p - keep(k)) * 0.7; if (r.o !== 'E' || (r.fc | 0) !== f || av < 6) continue;
     for (const n of NB[k]) {
-      const t = S.r[n]; if (t.o === 'E' || eTargeted(n) || G.B.some(b => b.to === n)) continue;
+      const t = S.r[n]; if ((t.o === 'E' && (t.fc | 0) === f) || eTargeted(n) || G.B.some(b => b.to === n)) continue;
       const s = av / (t.p * Math.sqrt(defb(n)) + 2) * (t.o === 'A' ? 1.1 : 1) * (n === HQ ? 1.2 : 1) * R(0.85, 1.15);
       if (s > bs) { bs = s; best = [k, n]; }
     }
   }
   if (!best || bs < T.eOdds) return;
   const [k, n] = best, src = S.r[k], pw = (src.p - keep(k)) * 0.7; src.p -= pw;
-  send('E', 'convoy', k, n, mix(pw), { pw }); if (MODE.eGap) S.eg = S.t + MODE.eGap;
+  send('E', 'convoy', k, n, mix(pw), { pw, fc: f }); if (MODE.eGap) eg[f] = S.t + MODE.eGap;
   if (S.r[n].o === 'A') log(`${MODE.e} forces massing toward ${nm(n)}`, 1);
 }
 // Rear regions stream reinforcements toward the front.
 function eReinforce() {
   const S = G.S, d = {}, q = [];
-  for (const k in S.r) if (S.r[k].o === 'E' && NB[k].some(n => S.r[n].o !== 'E')) { d[k] = 0; q.push(k); }
-  for (let i = 0; i < q.length; i++) for (const n of NB[q[i]]) if (S.r[n].o === 'E' && d[n] === undefined) { d[n] = d[q[i]] + 1; q.push(n); }
+  const same = (a, b) => S.r[b].o === 'E' && (S.r[a].fc | 0) === (S.r[b].fc | 0);
+  for (const k in S.r) if (S.r[k].o === 'E' && NB[k].some(n => !same(k, n))) { d[k] = 0; q.push(k); }
+  for (let i = 0; i < q.length; i++) for (const n of NB[q[i]]) if (same(q[i], n) && d[n] === undefined) { d[n] = d[q[i]] + 1; q.push(n); }
   for (const k in d) {
     const r = S.r[k]; if (!d[k] || r.p < 14) continue;
-    const to = NB[k].find(n => d[n] === d[k] - 1); if (!to) continue;
-    const pw = (r.p - 8) * 0.6; r.p -= pw; send('E', 'reinf', k, to, mix(pw), { pw });
+    const to = NB[k].find(n => d[n] === d[k] - 1 && same(k, n)); if (!to) continue;
+    const pw = (r.p - 8) * 0.6; r.p -= pw; send('E', 'reinf', k, to, mix(pw), { pw, fc: r.fc });
   }
 }
 function eRaid() {
@@ -223,7 +226,7 @@ export function tick(dt) {
 
   for (const k in S.r) {
     const r = S.r[k];
-    if (r.o === 'E') r.p = Math.min(T.eCap * (k === CAPITAL ? 2.5 : 1), r.p + dt * T.eProd * MODE.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : MODE.coreSet
+    if (r.o === 'E') r.p = Math.min((MODE.eCap || T.eCap) * (k === CAPITAL ? 2.5 : 1), r.p + dt * T.eProd * MODE.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : MODE.coreSet
 .has(k) ? 1 : 0.5) * ramp);
     else if (r.o === 'N') { if (r.p < 25) r.p += dt * 0.02; }
     else if (r.o === 'A') { if (!r.comp) r.comp = { ...ZERO(), inf: r.p }; const h = k === HQ ? 2 : 1; if (r.p < T.milCap * h && !busy(k)) r.comp.inf += dt * T.mil * h; sync(r); }

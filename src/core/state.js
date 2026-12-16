@@ -85,9 +85,20 @@ export const MODES = {
     kind: { inf: 'Motor rifles', tank: 'Main battle tank', arty: 'Heavy rocket artillery', heli: 'Attack helicopter', drone: 'Stealth strike drone' } },
 };
 // World Conquest: same engine; you found your nation in any free region and take the world, slowly.
-MODES.world = { ...MODES.liberty, id: 'world', n: 'World Conquest', side: 'Free', p: 'your nation', pp: 'your nation', key: 'warfront3-world', start: START_WORLD, hq: null,
-  view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], eProd: 0.3, incMul: 3, eGap: 360, all: 1,
-  blurb: 'Found your nation in any free region and take the whole world. A long war: the world keeps moving while you are away.',
+// One AI faction per continent; each starts with half of it (grown out from its core), the rest is neutral.
+// Iron Pact stays first: older World Conquest saves have enemy regions without a faction tag (= faction 0).
+const FACTIONS = [
+  { n: 'Iron Pact', c: '#e0513b', d: '#9e3125', h: '#c64231', core: 'mos', cont: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'] },
+  { n: 'Atlantic Coalition', c: '#4a90e2', d: '#2a63a4', h: '#3d82cc', core: 'use', cont: ['use', 'usm', 'tex', 'usw', 'ala', 'cnw', 'cne', 'mex', 'cam'] },
+  { n: 'Euro Accord', c: '#9a7ae0', d: '#5f4a9c', h: '#7a62bd', core: 'ger', cont: ['uk', 'fra', 'ibe', 'ger', 'ita', 'bal', 'sca', 'pol', 'ukr'] },
+  { n: 'Eastern Concord', c: '#e08a3b', d: '#9a5a1f', h: '#bd7230', core: 'chn', cont: ['chn', 'chs', 'kor', 'jpn', 'ind', 'sea', 'phl', 'ins', 'aus'] },
+  { n: 'Gulf Compact', c: '#d9c23b', d: '#8f7d20', h: '#b39e2c', core: 'sau', cont: ['tur', 'lev', 'irn', 'sau', 'afp'] },
+  { n: 'Southern League', c: '#3bb3a6', d: '#23786f', h: '#2f968b', core: 'bra', cont: ['col', 'per', 'bra', 'arg'] },
+  { n: 'Pan-African Front', c: '#c9785a', d: '#86472f', h: '#a85d42', core: 'con', cont: ['maf', 'egy', 'sah', 'eth', 'con', 'saf'] },
+];
+MODES.world = { ...MODES.liberty, id: 'world', n: 'World Conquest', side: 'Free', p: 'your nation', pp: 'your nation', e: 'rival factions', key: 'warfront3-world', start: {}, fac: FACTIONS, hq: null,
+  core: FACTIONS.map(f => f.core), view: ['usw', 'jpn', 'aus', 'bra', 'saf', 'uk'], eProd: 0.15, eCap: 60, incMul: 3, eGap: 900, all: 1,
+  blurb: 'Seven factions each hold half a continent. Found your nation in any free region and take the whole world. The world keeps moving while you are away.',
   intro: 'Choose where your nation begins. Tap any free region, then Establish HQ.' };
 export let MODE = MODES.liberty;
 export const setHQ = k => { HQ = k; };
@@ -99,7 +110,7 @@ function applyMode(id) {
   BL.air.d = `Builds ${sh.heli} helicopters. +25% per level`; BL.drone.d = `Builds ${sh.drone} drones. +25% per level`;
   ABL.b2.d = MODE.id === 'pact' ? 'Strategic bombers: -50% strength' : 'Stealth bombers: -50% strength';
   // USA is always blue and the Iron Pact always red: when you play the Iron Pact, the player's color is red.
-  if (typeof document !== 'undefined') document.documentElement.classList.toggle('pact', MODE.id === 'pact');
+  if (typeof document !== 'undefined') { document.documentElement.classList.toggle('pact', MODE.id === 'pact'); document.documentElement.classList.toggle('world', MODE.id === 'world'); }
 }
 export const ZERO = () => ({ inf: 0, tank: 0, arty: 0, heli: 0, drone: 0 });
 
@@ -108,6 +119,11 @@ export function fresh() {
   for (const k in RG) {
     const s = MODE.start[k]; r[k] = { o: s ? s[0] : 'N', p: s ? s[1] : 14 + Math.round(Math.random() * 10) };
     if (r[k].o === 'A') r[k].comp = { ...ZERO(), inf: r[k].p };
+  }
+  for (const [i, f] of (MODE.fac || []).entries()) { // each faction takes the half of its continent nearest its core
+    const q = [f.core], seen = new Set(q);
+    for (let n = 0; n < q.length; n++) for (const m of NB[q[n]]) if (f.cont.includes(m) && !seen.has(m)) { seen.add(m); q.push(m); }
+    q.slice(0, Math.ceil(f.cont.length / 2)).forEach(k => { r[k] = { o: 'E', p: k === f.core ? 40 : 20, fc: i }; });
   }
   return { v: 3, mode: MODE.id, pick: MODE.all ? 1 : 0, f: 800, xp: 0, t: 0, nx: 40, na: 12, nr: 150, ne: 8, b: { hq: 1, barracks: 1, motor: 0, aa: 0, arty: 0, air: 0, drone: 0 },
     res: { ...ZERO(), inf: 10 }, r, log: [], cd: { air: 0, para: 0, missile: 0, b2: 0 }, ord: [], sup: 180, won: 0, ts: Date.now() };
@@ -177,6 +193,8 @@ export const cnt = o => Object.values(G.S.r).filter(x => x.o === o).length;
 export const inc = () => { let s = 12 * (G.S.b.hq - 1); for (const k in G.S.r) if (G.S.r[k].o === 'A') s += (INC[k] || 2) * (MODE.incMul || 1) * (G.S.r[k].req > G.S.t ? 0.5 : 1); return Math.round(s); };
 export const fm = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.floor(n).toLocaleString();
 export const nm = k => RG[k][0];
+// Name of the side holding enemy region k (World Conquest has several factions).
+export const facN = k => (MODE.fac ? MODE.fac[G.S.r[k].fc | 0].n : MODE.e);
 export const odds = (a, d) => a <= 0 ? 0 : a * a / (a * a + d * d);
 export const front = k => NB[k].some(n => G.S.r[n].o === 'A');
 export const busy = k => G.B.find(b => b.to === k);

@@ -1,5 +1,5 @@
 // DOM UI: HUD, region panel, base, recruit, orders, war log, toasts and in-page dialogs.
-import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, FORT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO } from '../core/state.js';
+import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, facN, FORT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO } from '../core/state.js';
 import { A, reset, chance, abilityWhy, defb } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
@@ -43,7 +43,7 @@ function picker(sel) {
 function panel() {
   const P = $('#panel'), S = G.S, sel = G.sel;
   if (!sel) { set(P, `<h2>Command</h2><p class="mute">${MODE.blurb} Tap a region on the map to reinforce it, attack across the front line, or secure a neutral country. Drag to pan, pinch or scroll to zoom.</p>`); return; }
-  const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: MODE.e, N: 'Neutral' }[r.o];
+  const r = S.r[sel], bt = busy(sel), own = { A: MODE.p, E: facN(sel), N: 'Neutral' }[r.o];
   let h = `<div class="ph o${r.o}"><div><h3>${nm(sel)}</h3><span class="tag ${r.o}"><i></i>${own}</span>${r.fort ? ` <span class="tag F">Fort ${r.fort}</span>` : ''}</div><div class="big">${Math.round(r.p)}<small>strength</small></div></div>`;
   if (r.comp) h += `<div class="chips">${chips(r.comp)}</div>`;
   if (S.pick) { set(P, h + (r.o === 'N' ? `<p class="mute">Your nation starts here with 25 troops. Neutral strength nearby decides how hard the early game is.</p><button class="btn gold blk" data-a="found">Establish HQ here</button>` : `<p class="mute">Held by the ${MODE.e}. Pick a neutral region to found your nation.</p>`)); return; }

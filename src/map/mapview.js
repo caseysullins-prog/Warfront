@@ -9,9 +9,11 @@ const COL_HI = { A: '#3d82cc', E: '#c64231', N: '#827e62' };
 export const BADGE = { A: '#4a90e2', E: '#e0513b', N: '#8d8a70' };
 // USA blue, Iron Pact red in every mode: swap the A/E colors when the player is the Iron Pact.
 let palFor = '';
+// Region colour: World Conquest factions each have their own colour (fill d, selected h, badge c).
+const colOf = (tab, k) => { const r = G.S.r[k]; return r.o === 'E' && MODE.fac ? MODE.fac[r.fc | 0][tab === BADGE ? 'c' : tab === COL_HI ? 'h' : 'd'] : tab[r.o]; };
 function syncPalette() {
-  if (palFor === MODE.id) return; palFor = MODE.id; const s = MODE.id === 'pact';
-  [[COL, '#2a63a4', '#9e3125'], [COL_HI, '#3d82cc', '#c64231'], [BADGE, '#4a90e2', '#e0513b']].forEach(([o, b, r]) => { o.A = s ? r : b; o.E = s ? b : r; });
+  if (palFor === MODE.id) return; palFor = MODE.id; const s = MODE.id === 'pact', w = MODE.id === 'world';
+  [[COL, '#2a63a4', '#9e3125', '#2f7d45'], [COL_HI, '#3d82cc', '#c64231', '#43a05e'], [BADGE, '#4a90e2', '#e0513b', '#4caf6a']].forEach(([o, b, r, g]) => { o.A = w ? g : s ? r : b; o.E = s ? b : r; });
 }
 
 let cv, cx, wrap, dpr = 1, cw = 0, ch = 0;
@@ -197,10 +199,10 @@ function frame(now) {
   cx.strokeStyle = 'rgba(160,225,240,.6)'; cx.lineWidth = 3.6 / z; cx.stroke(LAND);
   // regions
   const pulse = 0.5 + 0.5 * Math.sin(t * 5), sel = G.sel && PATH[G.sel] ? G.sel : null;
-  for (const k in PATH) { if (k === sel) continue; cx.fillStyle = COL[S.r[k].o]; cx.fill(PATH[k], 'evenodd'); }
+  for (const k in PATH) { if (k === sel) continue; cx.fillStyle = colOf(COL, k); cx.fill(PATH[k], 'evenodd'); }
   if (sel) { // lifted: drop shadow onto the neighbours
     cx.save(); cx.shadowColor = 'rgba(0,0,0,.7)'; cx.shadowBlur = 14 * dpr; cx.shadowOffsetY = 4 * dpr;
-    cx.fillStyle = COL_HI[S.r[sel].o]; cx.fill(PATH[sel], 'evenodd'); cx.restore();
+    cx.fillStyle = colOf(COL_HI, sel); cx.fill(PATH[sel], 'evenodd'); cx.restore();
   }
   cx.drawImage(LANDFX, 0, 0, W, H);
   for (const k in PATH) if (busy(k)) { cx.fillStyle = `rgba(240,196,25,${0.08 + 0.14 * pulse})`; cx.fill(PATH[k], 'evenodd'); }
@@ -263,7 +265,7 @@ function frame(now) {
     cx.fillStyle = isSel ? '#fff' : '#080d11';
     cx.beginPath(); cx.moveTo(sx - 4, py + h); cx.lineTo(sx, py + h + 4.5); cx.lineTo(sx + 4, py + h); cx.fill();
     rr(px - 1.5, py - 1.5, w + 3, h + 3, rad + 1.5); cx.fill();
-    cx.fillStyle = BADGE[r.o]; rr(px, py, w, h, rad); cx.fill();
+    cx.fillStyle = colOf(BADGE, k); rr(px, py, w, h, rad); cx.fill();
     cx.save(); cx.clip();
     cx.fillStyle = 'rgba(255,255,255,.17)'; cx.fillRect(px, py, w, h * 0.46);
     cx.fillStyle = 'rgba(0,0,0,.2)'; cx.fillRect(px, py + h - 2.5, w, 2.5);
@@ -272,7 +274,7 @@ function frame(now) {
     cx.fillStyle = 'rgba(255,255,255,.85)'; cx.fillRect(px + (small ? 0.8 : 1.2), py + h / 2 - 1.5, small ? 1 : 1.2, 3);
     cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillText(txt, sx + (small ? 1 : 1.5), sy + 1.5);
     cx.fillStyle = '#fff'; cx.fillText(txt, sx + (small ? 1 : 1.5), sy + 0.5);
-    if (k === HQ) hqMark(sx, py - 10); else if (k === CAPITAL) flagMark(sx, py - 10, BADGE[r.o]);
+    if (k === HQ) hqMark(sx, py - 10); else if (k === CAPITAL) flagMark(sx, py - 10, colOf(BADGE, k));
   }
   for (const fn of screenLayers) { cx.save(); try { fn(cx, V); } catch (e) { console.error(e); } cx.restore(); }
 }
