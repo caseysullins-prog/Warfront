@@ -46,7 +46,7 @@ function mount() {
   $('#tsup').addEventListener('click', e => {
     const b = e.target.closest('[data-s]'); if (!b || !T || ui.deploy || T.end) return; const k = b.dataset.s, sp = T.sup.A;
     if (ui.sup === k) return cancel();
-    if ((sp[k] || 0) > 0 || (sp.n && sp.n[k] <= 0)) return note(sp.n && sp.n[k] <= 0 ? 'No ' + k + ' left' : 'Not ready');
+    if ((sp[k] || 0) > 0 || (sp.n && sp.n[k] <= 0)) return note(sp.n && sp.n[k] <= 0 ? 'No ' + (b.querySelector('small')?.textContent || k) + ' left' : 'Not ready');
     ui.sup = k; ui.ret = null; root.classList.add('tgt'); hint();
   });
   $('#tfire').onclick = fire; $('#tcan').onclick = cancel;

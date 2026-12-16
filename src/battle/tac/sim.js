@@ -1,6 +1,6 @@
 // Command battle simulation: fixed-step squad tactics (movement, spotting, fire, suppression/morale, armor, support, objectives).
 // Pure logic. Private per-squad scratch lives in underscore fields (_K kind, _t target, _idx, ...); render/hud should ignore them.
-import { CS, TR, TERR, KIND, SUPPORT, MORALE, TICK, rnd, alive } from './model.js';
+import { CS, TR, TERR, KIND, SUPPORT, MORALE, TICK, AA, rnd, alive } from './model.js';
 import { passable, coverAt, los, findPath } from './geo.js';
 
 const TAU = Math.PI * 2, other = s => (s === 'A' ? 'E' : 'A');
@@ -14,6 +14,9 @@ function fx(T, k, x, y, x2, y2, s, life) { if (T.fx.length < 300) T.fx.push({ k,
 const byId = (T, id) => { if (id == null) return null; for (const s of T.sq) if (s.id === id) return s; return null; };
 const hAt = (T, x, y) => { if (!T.h) return 0; const i = Math.floor(x / CS), j = Math.floor(y / CS); return i < 0 || j < 0 || i >= T.gw || j >= T.gh ? 0 : T.h[j * T.gw + i]; };
 const spotted = (s, bySide) => (bySide === 'A' ? s.seen : s.seenE);
+// path for an order: air units fly straight, ground units path-find
+const fp = (T, s, x, y) => (s._K.fly ? [[clamp(x, 10, T.W - 10), clamp(y, 10, T.H - 10)]] : findPath(T, s.x, s.y, x, y, s._K.veh));
+const ST0 = () => ({ arty: 0, mortar: 0, rkt: 0, msl: 0, air: 0 });
 
 // ---------- init ----------
 function initSq(T, s) {
@@ -26,6 +29,7 @@ function initSq(T, s) {
     const v = s.veh ||= { x: s.x, y: s.y, a: s.a };
     v.a ??= s.a; v.ta ??= v.a; v.hp ??= K.hp; v.cd ??= R() * 2; v.fire ||= 0; v.mcd = 0;
     s.men ||= []; s.n0 = 1; s.x = v.x; s.y = v.y;
+    if (K.fly) { s.msl ??= K.msl || 0; s.mt ??= 4 + R() * 4; s.rr ??= null; s.rt ??= 0; s.oc ??= null; s.hx ??= s.x; s.hy ??= s.y; }
   } else {
     if (!s.men || !s.men.length) s.men = Array.from({ length: K.men }, () => ({ x: s.x + (R() - 0.5) * 30, y: s.y + (R() - 0.5) * 30 }));
     s.n0 = s.men.length;
@@ -38,10 +42,10 @@ function initSq(T, s) {
 function init(T) {
   T._i = 1; T._acc = 0; T._rng = rnd((T.seed | 0) || 7); R = T._rng;
   T.time ||= 0; T.limit ||= 480; T.speed ||= 1; T.fx ||= []; T.msgs ||= []; T.shells ||= []; T.wrecks ||= []; T.craters ||= []; T.obj ||= [];
-  T.kills ||= { A: 0, E: 0 }; T.lost ||= { A: 0, E: 0 }; T.won ??= null; T.end ||= 0;
+  T.kills ||= { A: 0, E: 0 }; T.msl ||= []; T.st ||= { A: ST0(), E: ST0() }; T.lost ||= { A: 0, E: 0 }; T.won ??= null; T.end ||= 0;
   if (!T.sm) T.sm = new Float32Array(T.gw * T.gh);
   T.sup ||= {};
-  for (const sd of ['A', 'E']) { const p = T.sup[sd] ||= {}; p.arty ||= 0; p.smoke ||= 0; p.air ||= 0; p.n ||= { arty: 2, smoke: 2, air: 1 }; }
+  for (const sd of ['A', 'E']) { const p = T.sup[sd] ||= {}; p.arty ||= 0; p.smoke ||= 0; p.air ||= 0; p.rkt ||= 0; p.n ||= { arty: 2, smoke: 2, air: 1 }; p.n.rkt ??= 0; }
   for (const s of T.sq) initSq(T, s);
   T._s0 = { A: sideStr(T, 'A') || 1, E: sideStr(T, 'E') || 1 };
   T.start ||= { A: T._s0.A, E: T._s0.E };
@@ -51,7 +55,7 @@ function sqStr(s) {
   if (s._K.veh) return s.state === 'dead' ? 0 : Math.max(0, s.veh.hp) / s._K.hp;
   let h = 0; for (const m of s.men) if (m.st !== 'dead') h += m.st === 'ok' ? 1 : 0.5; return h / s.n0;
 }
-function sideStr(T, sd) { let t = 0; for (const s of T.sq) if (s.side === sd) t += sqStr(s) * (s._K.veh ? 4 : s.n0); return t; }
+function sideStr(T, sd) { let t = 0; for (const s of T.sq) if (s.side === sd && !s._K.fly) t += sqStr(s) * (s._K.veh ? 4 : s.n0); return t; }
 
 // ---------- public ----------
 export function step(T, dt) {
@@ -71,8 +75,17 @@ export function order(T, who, ord) {
   const n = list.length; let k = 0, any = false;
   for (const s of list) {
     if (s.state === 'broken' || s.state === 'routed') { msg(T, `${s.name} won't respond — ${s.state}!`, s.side, s.x, s.y); continue; }
-    const t = ord.t || 'move';
+    if (s._K.fly && s.rr && (s.rr === 'arm' || !(s.msl > 0))) { msg(T, `${s.name} is rearming`, s.side, s.x, s.y); continue; }
+    let t = ord.t || 'move';
     let x = ord.x, y = ord.y;
+    if (s.kind === 'drone') { // drone: every order just moves its orbit (attack = orbit the target, retreat = orbit home)
+      const tg = t === 'attack' && byId(T, ord.tgt);
+      if (tg) { x = tg.x; y = tg.y; } else if (t === 'retreat') { x = s.hx; y = s.hy; }
+      if (x == null) { k++; continue; }
+      s.oc = { x: clamp(x, 10, T.W - 10), y: clamp(y, 10, T.H - 10) }; s.ord = { t: 'move', x: s.oc.x, y: s.oc.y, tgt: null, path: [] }; any = true; k++; continue;
+    }
+    if (s.kind === 'heli' && s.rr === 'go' && t !== 'retreat') s.rr = null; // called back off a voluntary rearm run
+    if (s.kind === 'heli' && t === 'retreat') { s.rr = 'go'; s.ord = { t: 'retreat', x: s.hx, y: s.hy, tgt: null, path: [] }; any = true; k++; msg(T, `${s.name} returning to rearm`, s.side, s.x, s.y); continue; }
     if (n > 1 && x != null && t !== 'attack' && k) { const a = (k / n) * TAU, r = 26 + 5 * n; x += Math.cos(a) * r; y += Math.sin(a) * r; }
     k++;
     const o = s.ord = { t, x, y, tgt: ord.tgt ?? null, path: [] };
@@ -81,9 +94,9 @@ export function order(T, who, ord) {
       const tg = byId(T, ord.tgt);
       if (!tg || !alive(tg)) { o.t = 'idle'; continue; }
       const see = spotted(tg, s.side); o.x = see ? tg.x : s.side === 'A' ? tg.lx : tg.lxE; o.y = see ? tg.y : s.side === 'A' ? tg.ly : tg.lyE;
-      o.path = findPath(T, s.x, s.y, o.x, o.y, s._K.veh);
+      o.path = fp(T, s, o.x, o.y);
     } else if (t === 'retreat') { o.path = retreatPath(T, s); }
-    else if (t !== 'idle' && t !== 'hold' && x != null) o.path = findPath(T, s.x, s.y, x, y, s._K.veh);
+    else if (t !== 'idle' && t !== 'hold' && x != null) o.path = fp(T, s, x, y);
   }
   return any;
 }
@@ -94,11 +107,17 @@ export function callArty(T, side, kind, x, y) {
   const p = T.sup[side], S = SUPPORT[kind];
   if (T.end || !p || !S || kind === 'air' || p[kind] > 0 || !(p.n[kind] > 0)) return false;
   p[kind] = S.cd; p.n[kind]--;
+  if (kind === 'rkt') { // rocket artillery: no ranging, fast tight salvo streaking in from the own map edge
+    const ey = side === 'A' ? y + 1100 : y - 1100;
+    for (let k = 0; k < S.rounds; k++) { const t = S.delay + k * 0.2 + R() * 0.1; T.msl.push({ side, kind: 'rocket', x: x + gauss() * S.r * 0.45, y: y + gauss() * S.r * 0.45, sx: x + (R() - 0.5) * 260, sy: ey, t, t0: t }); }
+    msg(T, side === 'A' ? 'Rockets inbound' : 'Incoming rockets!', side, x, y);
+    return true;
+  }
   if (kind === 'arty') {
     for (let i = 0; i < S.rangeShots; i++) { const sc = S.r * (1.8 - 1.2 * i / S.rangeShots); T.shells.push({ side, kind: 'ranging', x: x + gauss() * sc, y: y + gauss() * sc, t: S.delay + i * 1.8 }); }
     const t0 = S.delay + S.rangeShots * 1.8 + 1;
     for (let k = 0; k < S.rounds; k++) T.shells.push({ side, kind: 'he', x: x + gauss() * S.r * 0.6, y: y + gauss() * S.r * 0.6, t: t0 + k * 0.45 + R() * 0.3 });
-    msg(T, side === 'A' ? 'Artillery on the way' : 'Incoming artillery!', side, x, y);
+    msg(T, side === 'A' ? 'Artillery on the way' : 'Enemy ranging fire! Clear the red zone!', side, x, y);
   } else {
     for (let k = 0; k < 5; k++) T.shells.push({ side, kind: 'smoke', x: x + gauss() * S.r * 0.5, y: y + gauss() * S.r * 0.5, t: S.delay + k * 0.25 });
     msg(T, side === 'A' ? 'Smoke rounds out' : 'Enemy smoke', side, x, y);
@@ -135,7 +154,7 @@ export function penetrates(tgt, at, sx, sy) {
 // ---------- tick ----------
 function tick(T, dt) {
   T.time += dt; T._pfb = 2; // max repaths per tick
-  for (const sd of ['A', 'E']) { const p = T.sup[sd]; p.arty = Math.max(0, p.arty - dt); p.smoke = Math.max(0, p.smoke - dt); p.air = Math.max(0, p.air - dt); }
+  for (const sd of ['A', 'E']) { const p = T.sup[sd]; p.arty = Math.max(0, p.arty - dt); p.smoke = Math.max(0, p.smoke - dt); p.air = Math.max(0, p.air - dt); p.rkt = Math.max(0, (p.rkt || 0) - dt); }
   if ((T._vt -= dt) <= 0) { T._vt = 0.3; vision(T); }
   for (const s of T.sq) {
     if (!s._K) initSq(T, s);
@@ -144,7 +163,7 @@ function tick(T, dt) {
     move(T, s, dt);
     fire(T, s, dt);
   }
-  shells(T, dt);
+  shells(T, dt); missiles(T, dt);
   if (T._smk && (T._smT -= dt) <= 0) {
     T._smT = 0.5; let any = 0; const sm = T.sm, d = 0.5 * 1.3 / SUPPORT.smoke.life;
     for (let k = 0; k < sm.length; k++) if (sm[k] > 0) { sm[k] -= d; if (sm[k] < 0) sm[k] = 0; else any = 1; }
@@ -160,9 +179,9 @@ function spotR(T, ob, tg) {
   let r = 480 * (1 + hAt(T, ob.x, ob.y) * 0.6);
   const ot = tg.ord.t;
   if (ot === 'sneak') r *= 0.5; else if (ot === 'fast' && tg._mv) r *= 1.25;
-  if (tg._K.veh) r *= 1.5; else if (!tg._mv && coverAt(T, tg.x, tg.y) > 0.3) r *= 0.7;
+  if (tg.kind === 'drone') r *= 0.45; else if (tg._K.veh) r *= 1.5; else if (!tg._mv && coverAt(T, tg.x, tg.y) > 0.3) r *= 0.7;
   if (T.time - tg._ft < 3) r *= 1.8;
-  if (ob._K.veh) r *= 0.8;
+  if (ob._K.veh && !ob._K.fly) r *= 0.8;
   return r;
 }
 function vision(T) {
@@ -174,7 +193,7 @@ function vision(T) {
     const a = S[i]; if (a.state === 'dead') continue;
     for (let j = i + 1; j < n; j++) {
       const b = S[j]; if (b.side === a.side || b.state === 'dead') continue;
-      const v = los(T, a.x, a.y, b.x, b.y);
+      const v = a._K.fly || b._K.fly ? 1 : los(T, a.x, a.y, b.x, b.y); // altitude sees over everything
       vis[i * n + j] = vis[j * n + i] = v;
       if (v > 0.15) {
         const d = Math.hypot(a.x - b.x, a.y - b.y), q = Math.sqrt(v);
@@ -182,6 +201,10 @@ function vision(T) {
         if (d < spotR(T, b, a) * q) a._sp = 1;
       }
     }
+  }
+  for (const d of S) { // drones reveal everything around their orbit
+    if (d.kind !== 'drone' || d.state === 'dead') continue; const c = d.oc || d, r2 = d._K.eye * d._K.eye;
+    for (const e of S) if (e.side !== d.side && e.state !== 'dead' && (e.x - c.x) ** 2 + (e.y - c.y) ** 2 < r2) e._sp = 1;
   }
   for (const s of S) {
     if (s.side === 'E') { s.seen = s.state === 'dead' ? 0 : s._sp; if (s.seen) { s.lx = s.x; s.ly = s.y; } }
@@ -195,7 +218,7 @@ function pick(T, s) {
   const K = s._K, n = T.sq.length;
   s._t = null; s.tgt = null; s._ct = null;
   if (s.state === 'broken' || s.state === 'routed') return;
-  const rng = K.rng * (1 + hAt(T, s.x, s.y) * 0.3), o = s.ord, recent = T.time - s._hitT < 3;
+  const rng = (K.fly && s.msl > 0 ? K.mslRng : K.rng) * (1 + hAt(T, s.x, s.y) * 0.3), o = s.ord, recent = T.time - s._hitT < 3;
   let best = null, bs = -1e9;
   if (o.t === 'attack') {
     const f = byId(T, o.tgt);
@@ -207,7 +230,8 @@ function pick(T, s) {
     const d = Math.hypot(e.x - s.x, e.y - s.y);
     if (d > rng || (K.indirect && d < K.minRng)) continue;
     const ev = e._K.veh;
-    if (ev && !K.at) continue;
+    if (e._K.fly) { if (K.indirect || K.veh && !K.fly && s.kind !== 'ifv' || !AA[s.kind] || (e.kind === 'drone' && s.kind !== 'at' && s.kind !== 'heli' && s.kind !== 'ifv')) continue; }
+    else if (ev && (!K.at || (K.fly && !(s.msl > 0)))) continue;
     if (o.t === 'hold' && d > rng * 0.6 && !recent) continue;
     if (o.t === 'sneak' && d > 150 && !recent) continue;
     let sc = 1 - d / rng + R() * 0.1;
@@ -221,7 +245,7 @@ function pick(T, s) {
   if (K.mg) { // tank coax: nearest visible infantry
     let bd = 330;
     for (const e of T.sq) {
-      if (e.side === s.side || e.state === 'dead' || e._K.veh || !spotted(e, s.side) || T._vis[s._idx * n + e._idx] < 0.15) continue;
+      if (e.side === s.side || e.state === 'dead' || (e._K.veh && e.kind !== 'heli') || !spotted(e, s.side) || T._vis[s._idx * n + e._idx] < 0.15) continue;
       const d = Math.hypot(e.x - s.x, e.y - s.y); if (d < bd) { bd = d; s._ct = e; }
     }
   }
@@ -262,6 +286,7 @@ function morale(T, s, dt) {
 // ---------- movement ----------
 function move(T, s, dt) {
   const K = s._K, o = s.ord, veh = K.veh;
+  if (K.fly) return airMove(T, s, dt);
   if (o.t === 'attack') {
     const t = byId(T, o.tgt);
     if (!t || !alive(t)) { o.t = 'idle'; o.path = []; s._pi = 0; }
@@ -344,6 +369,7 @@ function move(T, s, dt) {
 // ---------- fire ----------
 function fire(T, s, dt) {
   const K = s._K, st = s.state;
+  if (K.fly) return airFire(T, s, dt);
   if (st === 'broken' || st === 'routed') return;
   const fast = (s.ord.t === 'fast' || s.ord.t === 'retreat') && s._mv;
   const rm = (st === 'pinned' ? 0.5 : 1) * (s.ammo > 0 ? 1 : 0.25);
@@ -402,6 +428,7 @@ function pickMan(t) {
 }
 // direct fire shot from (sx,sy). returns -1 if out of reach, else 0/1 miss/hit
 function shoot(T, s, sx, sy, t, vis, rng, dmg, sup, at, big) {
+  if (t._K.fly) return shootAir(T, s, sx, sy, t, rng, big);
   const tv = t._K.veh; let tx, ty, tm = null;
   if (tv) { tx = t.x; ty = t.y; } else { tm = pickMan(t); if (!tm) return -1; tx = tm.x; ty = tm.y; }
   const d = Math.hypot(tx - sx, ty - sy);
@@ -454,8 +481,9 @@ function hitVeh(T, side, t, sx, sy, at) {
 function killVeh(T, side, t) {
   const v = t.veh;
   v.hp = 0; t.state = 'dead'; t.str = 0; t._t = null; t.tgt = null; t.ord = { t: 'idle', path: [] };
-  T.wrecks.push({ x: v.x, y: v.y, a: v.a, k: t.kind });
-  fx(T, 'boom', v.x, v.y, 0, 0, 40, 1.2); fx(T, 'smoke', v.x, v.y, 0, 0, 24, 20);
+  if (t.kind !== 'drone') T.wrecks.push({ x: v.x, y: v.y, a: v.a, k: t._K.fly ? 'ifv' : t.kind, air: t._K.fly ? 1 : 0 });
+  fx(T, 'boom', v.x, v.y, 0, 0, t.kind === 'drone' ? 16 : 40, 1.2); if (t.kind !== 'drone') fx(T, 'smoke', v.x, v.y, 0, 0, 24, 20);
+  if (t._K.fly) { t.rr = null; if (side && side !== t.side) T.kills[side] += 3; if (!t._lost) { t._lost = 1; T.lost[t.side]++; } msg(T, `${t.name} shot down!`, t.side, v.x, v.y); return; }
   if (side && side !== t.side) T.kills[side] += 3;
   if (!t._lost) { t._lost = 1; T.lost[t.side]++; }
   msg(T, `${t.name} knocked out!`, t.side, v.x, v.y);
@@ -464,7 +492,7 @@ function killVeh(T, side, t) {
 function blast(T, side, x, y, r, dmg, sup, ff, top) {
   fx(T, 'boom', x, y, 0, 0, r, 0.8);
   for (const s of T.sq) {
-    if (s.state === 'dead' || (!ff && s.side === side)) continue;
+    if (s.state === 'dead' || s._K.fly || (!ff && s.side === side)) continue;
     const dc = Math.hypot(s.x - x, s.y - y);
     if (dc > r + 70) continue;
     if (s._K.veh) {
@@ -492,7 +520,7 @@ function shells(T, dt) {
     const sh = a[i];
     if ((sh.t -= dt) > 0) continue;
     a[i] = a[a.length - 1]; a.pop();
-    const k = sh.kind;
+    const k = sh.kind, st = T.st[sh.side]; if (st) st[k === 'he' || k === 'ranging' ? 'arty' : k === 'bomb' ? 'air' : k === 'smoke' ? 'air' : 'mortar'] += k === 'smoke' ? 0 : 1;
     if (k === 'smoke') { smoke(T, sh.x, sh.y, SUPPORT.smoke.r * 0.6); continue; }
     if (k === 'he') blast(T, sh.side, sh.x, sh.y, 42, 1.0, 45, true, 0.3);
     else if (k === 'bomb') blast(T, sh.side, sh.x, sh.y, 34, 1.0, 45, true, 0.45);
@@ -517,7 +545,7 @@ function objectives(T, dt) {
     let a = 0, e = 0;
     const r2 = o.r * o.r;
     for (const s of T.sq) {
-      if (s.state !== 'ok' && s.state !== 'pinned') continue;
+      if ((s.state !== 'ok' && s.state !== 'pinned') || s._K.fly) continue;
       const dx = s.x - o.x, dy = s.y - o.y;
       if (dx * dx + dy * dy < r2) { if (s.side === 'A') a++; else e++; }
     }
@@ -532,10 +560,129 @@ function objectives(T, dt) {
 function victory(T, dt) {
   const att = T.mode === 'def' ? 'E' : 'A', def = other(att);
   let actA = 0, actD = 0;
-  for (const s of T.sq) if (s.state !== 'dead' && s.state !== 'routed') { if (s.side === att) actA++; else actD++; }
+  for (const s of T.sq) if (s.state !== 'dead' && s.state !== 'routed' && !s._K.fly) { if (s.side === att) actA++; else actD++; }
   if (T.obj.length && T.obj.every(o => o.own === att)) T._hold += dt; else T._hold = 0;
   let w = null;
   if (T._hold >= 10 || T._fr[def] < 0.2 || !actD) w = att;
   else if (T._fr[att] < 0.2 || !actA || T.time >= T.limit) w = def;
   if (w) { T.won = w === 'A'; T.end = 1; msg(T, T.won ? 'Victory!' : 'Defeat', 'A'); }
+}
+
+// ---------- air units ----------
+function airMove(T, s, dt) {
+  const K = s._K, v = s.veh, o = s.ord;
+  if (v.fire > 0) v.fire -= dt;
+  let tx = null, ty = null, face = null, stop = 0;
+  const mult = o.t === 'fast' || o.t === 'retreat' ? 1.5 : o.t === 'sneak' ? 0.6 : 1;
+  if (s.kind === 'heli' && s.rr) {
+    tx = s.hx; ty = s.hy;
+    if (s.rr === 'go' && Math.hypot(tx - v.x, ty - v.y) < 20) { s.rr = 'arm'; s.rt = K.rearm; msg(T, `${s.name} rearming`, s.side, v.x, v.y); }
+    if (s.rr === 'arm') {
+      stop = 1;
+      if ((s.rt -= dt) <= 0) { s.rr = null; s.msl = K.msl; s.ammo = 1; s._la = 0; v.hp = Math.min(K.hp, v.hp + 1); s.ord = { t: 'idle', path: [] }; msg(T, `${s.name} rearmed`, s.side, v.x, v.y); }
+    }
+  } else if (s.kind === 'drone') {
+    const c = s.oc || (s.oc = { x: s.hx, y: s.hy }), d = Math.hypot(v.x - c.x, v.y - c.y), R0 = K.orb;
+    if (d > R0 + 25) { tx = c.x + (v.x - c.x) / (d || 1) * R0; ty = c.y + (v.y - c.y) / (d || 1) * R0; }
+    else { const ph = Math.atan2(v.y - c.y, v.x - c.x) + (K.spd * dt * 3) / R0; tx = c.x + Math.cos(ph) * R0; ty = c.y + Math.sin(ph) * R0; if (o.t !== 'idle') { o.t = 'idle'; o.path = []; } }
+  } else if (o.t === 'attack') {
+    const t = byId(T, o.tgt);
+    if (!t || !alive(t)) { o.t = 'idle'; o.path = []; }
+    else {
+      const see = spotted(t, s.side), x = see ? t.x : s.side === 'A' ? t.lx : t.lxE, y = see ? t.y : s.side === 'A' ? t.ly : t.lyE, d = Math.hypot(x - v.x, y - v.y);
+      const want = (t._K.veh && !t._K.fly) || t.kind === 'mg' || t.kind === 'mortar' || t.kind === 'at', stand = (want && s.msl > 0 ? K.mslRng * 0.85 : K.rng * 0.8);
+      if (see && d < stand) { stop = 1; face = Math.atan2(y - v.y, x - v.x); } else { tx = x; ty = y; }
+    }
+  } else if (o.t !== 'idle' && o.t !== 'hold' && o.x != null) {
+    tx = o.x; ty = o.y;
+    if (Math.hypot(tx - v.x, ty - v.y) < 6) { o.t = 'idle'; o.path = []; tx = null; }
+  }
+  let mv = 0;
+  if (!stop && tx != null) {
+    const dx = tx - v.x, dy = ty - v.y, d = Math.hypot(dx, dy);
+    if (d > 0.5) { const L = Math.min(d, K.spd * mult * dt); v.x = clamp(v.x + dx / d * L, 5, T.W - 5); v.y = clamp(v.y + dy / d * L, 5, T.H - 5); face ??= Math.atan2(dy, dx); mv = 1; }
+  }
+  if (face == null && s._t) face = Math.atan2(s._t.y - v.y, s._t.x - v.x);
+  if (face != null) { const da = wrap(face - v.a), tr = (s.kind === 'heli' ? 3 : 1.2) * dt; v.a = wrap(v.a + clamp(da, -tr, tr)); }
+  v.ta = s._t ? Math.atan2(s._t.y - v.y, s._t.x - v.x) : v.a;
+  s.x = v.x; s.y = v.y; s.a = v.a; s._mv = mv;
+}
+function airFire(T, s, dt) {
+  const K = s._K, v = s.veh;
+  if (s.kind === 'drone') {
+    if ((s.mt -= dt) > 0) return;
+    const c = s.oc || s; let best = null, bs = 0;
+    for (const e of T.sq) {
+      if (e.side === s.side || e.state === 'dead' || e._K.fly || !spotted(e, s.side)) continue;
+      const d = Math.hypot(e.x - c.x, e.y - c.y); if (d > K.eye) continue;
+      const sc = (e._K.veh ? 3 : e.kind === 'mg' || e.kind === 'mortar' ? 2.2 : e.kind === 'at' || e.kind === 'sniper' ? 1.6 : 1) * (1.2 - 0.4 * d / K.eye) * (e.state === 'routed' ? 0.3 : 1);
+      if (sc > bs) { bs = sc; best = e; }
+    }
+    if (!best) { s.mt = 2; return; }
+    s.mt = K.mcd * (0.9 + R() * 0.2); launch(T, s, best);
+    msg(T, s.side === 'A' ? `${s.name}: missile away` : 'Enemy drone strike!', s.side, best.x, best.y);
+    return;
+  }
+  if (s.rr === 'arm') return;
+  const t = s._t; v.cd -= dt; v.mcd -= dt;
+  if (!t || t.state === 'dead') return;
+  const d = Math.hypot(t.x - v.x, t.y - v.y);
+  const want = (t._K.veh && !t._K.fly) || ((t.kind === 'mg' || t.kind === 'mortar' || t.kind === 'at') && s.msl > 3);
+  if (want && s.msl > 0 && v.mcd <= 0 && d < K.mslRng && !s.rr) {
+    v.mcd = 2.5 + R(); s.msl--; launch(T, s, t); v.fire = 0.12;
+    if (!s.msl) { s.rr = 'go'; msg(T, `${s.name}: Winchester, returning to rearm`, s.side, v.x, v.y); }
+    return;
+  }
+  if ((!t._K.veh || t._K.fly) && v.cd <= 0 && d < K.rng) {
+    v.cd = (0.8 + R() * 0.4) / (K.rof * (s.ammo > 0 ? 1 : 0.25)); v.fire = 0.1; drain(T, s);
+    const n = T.sq.length, vis = T._vis[s._idx * n + t._idx] || 1;
+    shoot(T, s, v.x + Math.cos(v.a) * 8, v.y + Math.sin(v.a) * 8, t, vis, K.rng, K.dmg, K.sup, 0, 1.5);
+    if (!t._K.fly) { const m = pickMan(t); if (m) fx(T, 'dust', m.x + (R() - 0.5) * 16, m.y + (R() - 0.5) * 16, 0, 0, 4, 0.4); }
+  }
+}
+// guided missile from an air unit at a squad (tracks it)
+function launch(T, s, t) {
+  const d = Math.hypot(t.x - s.x, t.y - s.y), tt = 0.5 + d / 450;
+  T.msl.push({ side: s.side, kind: 'missile', x: t.x, y: t.y, sx: s.x, sy: s.y, t: tt, t0: tt, tgt: t.id, at: s._K.at });
+  fx(T, 'flash', s.x, s.y, 0, 0, 3, 0.15);
+}
+function missiles(T, dt) {
+  const a = T.msl; if (!a.length) return;
+  for (let i = a.length - 1; i >= 0; i--) {
+    const m = a[i], tg = m.tgt != null ? byId(T, m.tgt) : null;
+    if (tg && alive(tg)) { m.x = tg.x; m.y = tg.y; } // guided
+    if ((m.t -= dt) > 0) continue;
+    a[i] = a[a.length - 1]; a.pop();
+    const st = T.st[m.side];
+    if (m.kind === 'rocket') {
+      if (st) st.rkt++;
+      blast(T, m.side, m.x, m.y, 38, 1.1, 50, true, 0);
+      for (const s of T.sq) if (s._K.veh && !s._K.fly && s.state !== 'dead' && Math.hypot(s.x - m.x, s.y - m.y) < 32 && R() < 0.8) {
+        fx(T, 'hit', s.x, s.y, 0, 0, 5, 0.3); addSup(T, s, 30); s.veh.hp -= R() < 0.35 ? 2 : 1;
+        if (s.veh.hp <= 0) killVeh(T, m.side, s); else msg(T, `${s.name} hit!`, s.side, s.x, s.y);
+      }
+      continue;
+    }
+    if (st) st.msl++;
+    const miss = R() < 0.1, x = m.x + (miss ? (R() - 0.5) * 50 : 0), y = m.y + (miss ? (R() - 0.5) * 50 : 0);
+    if (!miss && tg && alive(tg) && tg._K.veh && !tg._K.fly) { fx(T, 'boom', x, y, 0, 0, 22, 0.8); hitVeh(T, m.side, tg, m.sx, m.sy, m.at || 13); blast(T, m.side, x, y, 18, 0.7, 25, false, 0); }
+    else blast(T, m.side, x, y, 28, 1.0, 40, false, 0);
+  }
+}
+function hitAir(T, side, t, dmg) {
+  const v = t.veh; if (t.state === 'dead') return;
+  fx(T, 'hit', v.x + (R() - 0.5) * 8, v.y + (R() - 0.5) * 8, 0, 0, dmg >= 1 ? 5 : 2, 0.3);
+  addSup(T, t, 10); v.hp -= dmg;
+  if (v.hp <= 0) killVeh(T, side, t);
+  else if (dmg >= 1 || T.time - (t._hm || -9) > 8) { t._hm = T.time; msg(T, `${t.name} taking fire!`, t.side, v.x, v.y); }
+}
+function shootAir(T, s, sx, sy, t, rng, big) {
+  const aa = AA[s.kind], d = Math.hypot(t.x - sx, t.y - sy);
+  if (!aa || d > rng * 1.15) return -1;
+  let p = aa[0] * (1 - 0.5 * Math.min(1, d / rng)) * (1 - s.sup / 160) * (t._mv ? 0.8 : 1);
+  if (t.kind === 'drone') p *= 0.3;
+  const hit = R() < p, sp = 16 + d * 0.06, mx = hit ? t.x : t.x + (R() - 0.5) * sp, my = hit ? t.y : t.y + (R() - 0.5) * sp;
+  fx(T, 'tracer', sx, sy, mx, my, big, 0.12); s._ft = T.time;
+  if (hit) hitAir(T, s.side, t, aa[1] * (0.7 + R() * 0.6));
+  return hit ? 1 : 0;
 }

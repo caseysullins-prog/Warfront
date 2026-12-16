@@ -10,6 +10,7 @@ import { los } from './geo.js';
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const usable = s => s.state !== 'dead' && s.state !== 'routed';
+const ground = s => usable(s) && !KIND[s.kind].fly;
 const terrAt = (T, x, y) => { const i = Math.floor(x / CS), j = Math.floor(y / CS); return i < 0 || j < 0 || i >= T.gw || j >= T.gh ? -1 : T.c[j * T.gw + i]; };
 
 function init(T, side) {
@@ -80,6 +81,7 @@ function bound(T, A, s, r, p, t = 'move') {
 // specialists shared by both roles; return true if the squad was handled
 function special(T, A, s, r) {
   const K = KIND[s.kind];
+  if (K.fly) { airAI(T, A, s, r); return true; }
   if (s.state === 'broken') { if (r.st !== 'rally') { r.st = 'rally'; r.gx = null; const p = A.att ? A.home : spot(T, s.hx ?? s.x, (s.hy ?? s.y) - A.fy * 160, 80); order(T, s, { t: 'retreat', x: p.x, y: p.y }); } return true; }
   if (r.st === 'rally') { if (s.state === 'ok') r.st = null; else return true; }
   if (s.state === 'pinned') return true;
@@ -98,7 +100,7 @@ function special(T, A, s, r) {
 
 // ---------- defender ----------
 function defend(T, A) {
-  const mine = T.sq.filter(s => s.side === A.side && usable(s));
+  const mine = T.sq.filter(s => s.side === A.side && usable(s)), gnd = mine.filter(ground);
   const lost = T.obj.filter(o => o.own !== A.side).sort((a, b) => weightNear(A, a, 200) - weightNear(A, b, 200));
   // counterattack: reserve (+ armour if no AT seen there) goes for the weakest-held lost flag
   for (const o of T.obj) if (o.own === A.side) A['l' + o.id] = T.time;
@@ -122,7 +124,7 @@ function defend(T, A) {
     // armour: back off if enemy AT is close and no friendly infantry screens it
     if (r.role === 'armor') {
       const at = knownNear(A, s, 300, k => k === 'at')[0];
-      if (at && !mine.some(q => !q.veh && dist(q, s) < 140)) { const p = spot(T, s.x - (at.x - s.x) * 0.5, s.y - (at.y - s.y) * 0.5, 80, 1); go(T, s, r, p.x, p.y, 'fast'); continue; }
+      if (at && !gnd.some(q => !q.veh && dist(q, s) < 140)) { const p = spot(T, s.x - (at.x - s.x) * 0.5, s.y - (at.y - s.y) * 0.5, 80, 1); go(T, s, r, p.x, p.y, 'fast'); continue; }
       const tg = knownNear(A, s, KIND[s.kind].rng)[0]; if (tg) { engage(T, s, r, tg); continue; }
     }
     // contested flag: nearby guards shift onto it
@@ -147,7 +149,7 @@ function planAttack(T, A, mine) {
   for (const s of mine) { const r = A.R[s.id]; if (r && r.role !== 'hold') { r.st = null; r.wp = null; r.gx = null; } }
 }
 function attack(T, A) {
-  const mine = T.sq.filter(s => s.side === A.side && usable(s));
+  const all = T.sq.filter(s => s.side === A.side && usable(s)), mine = all.filter(ground);
   if (!A.main || A.main.own === A.side) {
     if (A.main && A.main.own === A.side) { // leave the weakest manoeuvre squad holding the captured flag
       const h = mine.filter(s => ['man', 'fix'].includes(A.R[s.id]?.role) && dist(s, A.main) < 180).sort((a, b) => (a.str ?? 1) - (b.str ?? 1))[0];
@@ -158,7 +160,7 @@ function attack(T, A) {
   const M = A.main, late = T.time > T.limit * 0.65 || (T.time > 120 && mine.length >= 3 * Math.max(1, A.known.filter(m => T.time - m.t < 30).length)), threatsAT = knownNear(A, M, 500, isAT), fb = knownNear(A, M, 500, isFire);
   const base = (lat, d) => ({ x: M.x - A.flank * lat, y: M.y - A.fy * d });
   let baseReady = true;
-  for (const s of mine) {
+  for (const s of all) {
     const r = A.R[s.id] || (A.R[s.id] = { role: 'man', lat: 140 });
     if (special(T, A, s, r)) continue;
     const K = KIND[s.kind];
@@ -195,7 +197,16 @@ function attack(T, A) {
 // ---------- off-map support ----------
 function support(T, A) {
   const S = T.sup && T.sup[A.side]; if (!S) return;
-  const mine = T.sq.filter(s => s.side === A.side && usable(s));
+  const mine = T.sq.filter(s => s.side === A.side && ground(s));
+  // rocket artillery: precise salvo on (clustered) known armour
+  if (S.n.rkt > 0 && !(S.rkt > 0) && T.time >= (A.nextRkt || 0)) {
+    let rb = null, rw = 0;
+    for (const m of A.known) {
+      if (T.time - m.t > 6 || !isArmor(m.k) || mine.some(s => dist(s, m) < SUPPORT.rkt.r + 60)) continue;
+      const w = weightNear(A, m, SUPPORT.rkt.r * 1.5) + knownNear(A, m, 90, isArmor).length * 3; if (w > rw) { rw = w; rb = m; }
+    }
+    if (rb && rw >= 9 / A.k) { callArty(T, A.side, 'rkt', rb.x, rb.y); A.nextRkt = T.time + 30; }
+  }
   if (A.smokeReq) { if (S.n.smoke > 0 && S.smoke <= 0) callArty(T, A.side, 'smoke', A.smokeReq.x, A.smokeReq.y); A.smokeReq = null; }
   if (T.time < A.nextArty) return;
   let best = null, bw = 0;
@@ -206,7 +217,37 @@ function support(T, A) {
   }
   if (!best) return;
   if (S.n.air > 0 && S.air <= 0 && (isArmor(best.k) || bw >= 9 / A.k)) { callAir(T, A.side, best.x, best.y); A.nextArty = T.time + 12; return; }
-  if (S.n.arty > 0 && S.arty <= 0 && bw >= 6 / A.k) { callArty(T, A.side, 'arty', best.x, best.y); A.nextArty = T.time + 20; }
+  // tube artillery: at least 60 s between barrages, sometimes holds fire (the player's barrage strength is unchanged)
+  if (S.n.arty > 0 && S.arty <= 0 && bw >= 6 / A.k && T.time > 25 && T.time - (A.lastB ?? -99) >= 60) {
+    if (Math.random() < 0.2) { A.nextArty = T.time + 15; return; }
+    callArty(T, A.side, 'arty', best.x, best.y); A.lastB = T.time; A.nextArty = T.time + 20;
+  }
+}
+
+// ---------- air: helicopters hunt armour/MGs away from AT teams and pull out when hurt; the drone orbits the main fight ----------
+function airAI(T, A, s, r) {
+  const K = KIND[s.kind];
+  if (s.kind === 'drone') {
+    const own = T.obj.filter(o => o.own === A.side), M = A.att ? (A.main || T.obj[1] || A.home)
+      : (T.obj.filter(o => o.own !== A.side)[0] || own.sort((a, b) => weightNear(A, b, 300) - weightNear(A, a, 300))[0] || T.obj[1] || A.home);
+    const p = { x: clamp(M.x, 40, T.W - 40), y: clamp(M.y + A.fy * 70, 40, T.H - 40) };
+    if (!s.oc || dist(s.oc, p) > 60) order(T, s, { t: 'move', x: p.x, y: p.y });
+    return;
+  }
+  if (s.rr) return;
+  const hp = s.veh.hp / K.hp;
+  if (hp <= 0.4 && !r.hurt) { r.hurt = 1; r.tgt = null; order(T, s, { t: 'retreat' }); return; }
+  if (hp > 0.4) r.hurt = 0;
+  let best = null, bs = -1;
+  for (const m of A.known) {
+    if (T.time - m.t > 8 || m.k === 'drone') continue;
+    let sc = isArmor(m.k) ? (s.msl > 0 ? 3 : -9) : m.k === 'mg' || m.k === 'mortar' ? 2 : m.k === 'heli' ? 1.2 : m.k === 'at' ? 0.6 : 1;
+    sc -= dist(m, s) / 500 + knownNear(A, m, 320, k => k === 'at').filter(q => q.id !== m.id).length * 0.8;
+    if (sc > bs) { bs = sc; best = m; }
+  }
+  if (best) { engage(T, s, r, best); return; }
+  const M = A.main || T.obj.filter(o => o.own !== A.side)[0] || T.obj[1], p = M ? { x: M.x + (s.id % 2 ? 90 : -90), y: M.y - A.fy * 300 } : A.home;
+  go(T, s, r, clamp(p.x, 30, T.W - 30), clamp(p.y, 30, T.H - 30), 'move');
 }
 
 export function aiStep(T, dt, side) {
