@@ -2,7 +2,9 @@
 // u: inf|tank|arty|heli|drone; side: 'liberty'|'pact'; bg=false drops the environment backdrop.
 // liberty: M1A2 Abrams, M142 HIMARS, AH-64 Apache, MQ-9 Reaper, US rifleman.
 // pact: T-90M, Tornado-S, Ka-52, S-70 Okhotnik, motor rifleman.
-import { U } from '../core/state.js';
+import { U, MODE } from '../core/state.js';
+import * as euro from './art/euro.js'; import * as gulf from './art/gulf.js'; import * as east from './art/east.js'; import * as south from './art/south.js'; import * as afr from './art/afr.js';
+const FA = { euro, gulf, east, south, afr }; // World Conquest factions with their own portraits
 const BLUE = '#4a90e2', RED = '#e0513b';
 // [highlight, mid, shadow, outline]
 const TAN = ['#e3d3a6', '#b8a172', '#7b6843', '#32291a'], GRN = ['#8a9d6c', '#53683f', '#2b3922', '#11170d'];
@@ -15,6 +17,7 @@ const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const ln = (d, c, w = .6, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
 
 export function art(u, side, bg = true) {
+  const fa = side === MODE.kit && MODE.me && FA[MODE.me.a]; if (fa) return fa.art(u, bg); // your faction's own equipment
   if (side !== 'pact') side = 'liberty'; // World Conquest plays the Allied kit
   const id = u + side, lib = side === 'liberty', mk = lib ? BLUE : RED, air = u === 'heli' || u === 'drone';
   const [H, M, Lo, K] = PAL[side][u];
