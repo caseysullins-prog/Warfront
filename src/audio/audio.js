@@ -84,7 +84,7 @@ export function initAudio() {
   on('battle:start', b => { if (b.side === 'E' && mine(b.to)) { sfx('alert', 1); buzz([60, 40, 60]); } else if (b.side === 'A') sfx('drum', 0.5); });
   on('battle:end', () => sfx('farboom', 0.3));
   on('capture', () => { sfx('capture', 0.3); buzz(40); });
-  on('fall', () => { sfx('fall', 0.5); sfx('farboom', 0.3); buzz([120, 60, 120]); });
+  on('fall', k => { if (G.S.r[k] && G.S.r[k].lf !== 'A') return sfx('farboom', 0.2); sfx('fall', 0.5); sfx('farboom', 0.3); buzz([120, 60, 120]); }); // only your losses buzz; rivals' wars are distant booms
   on('promote', () => { sfx('fanfare', 1); buzz([50, 30, 50, 30, 140]); });
   on('buy', () => sfx('cash', 0.1));
   on('build', () => sfx('build', 0.2));

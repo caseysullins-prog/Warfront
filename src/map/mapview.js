@@ -53,41 +53,47 @@ const LAND = new Path2D(); for (const k in PATH) LAND.addPath(PATH[k]);
 const hitCtx = document.createElement('canvas').getContext('2d');
 
 // ---- camera ----
-const zMin = () => Math.min(cw / W, ch / H);
+// The visible map band: the HUD and ticker cover the top, the bottom sheet the bottom (the UI sets these
+// insets in screen px). p = the sheet's collapsed height, so the zoom limit stays put when the sheet opens.
+const ins = { t: 0, b: 0, p: 0 };
+const vh = () => Math.max(1, ch - ins.t - ins.b), cy = () => ins.t + vh() / 2; // band height, band centre (screen y)
+export function setInsets(t, b, p = b) { ins.t = t; ins.b = b; ins.p = p; if (cw) clamp(); }
+export const inBand = (k, m = 24) => { const [sx, sy] = toScreen(RG[k][1], RG[k][2]); return sx > m && sx < cw - m && sy > ins.t + m && sy < ch - ins.b - m; };
+const zMin = () => Math.max(cw / W, (ch - ins.t - ins.p) / H); // the world always fills the band: no empty strips
 const zMax = () => Math.max(zMin() * 12, 3);
 function clamp() {
   cam.z = Math.max(zMin(), Math.min(zMax(), cam.z));
-  const vw = cw / cam.z, vh = ch / cam.z;
+  const vw = cw / cam.z, top = ins.t / cam.z, vis = vh() / cam.z;
   cam.x = vw >= W ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, cam.x));
-  cam.y = vh >= H ? (H - vh) / 2 : Math.max(0, Math.min(H - vh, cam.y));
+  cam.y = vis >= H ? (H - vis) / 2 - top : Math.max(-top, Math.min(H - vis - top, cam.y));
 }
 export function zoomAt(sx, sy, f) { const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z; cam.z *= f; clamp(); cam.x = wx - sx / cam.z; cam.y = wy - sy / cam.z; clamp(); }
 export function fitKeys(keys, pad = 60) {
   const xs = keys.map(k => RG[k][1]), ys = keys.map(k => RG[k][2]);
   const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
-  cam.z = Math.min(cw / (x1 - x0), ch / (y1 - y0)); clamp();
-  cam.x = (x0 + x1) / 2 - cw / cam.z / 2; cam.y = (y0 + y1) / 2 - ch / cam.z / 2; clamp();
+  cam.z = Math.min(cw / (x1 - x0), vh() / (y1 - y0)); clamp();
+  cam.x = (x0 + x1) / 2 - cw / cam.z / 2; cam.y = (y0 + y1) / 2 - cy() / cam.z; clamp();
 }
-export function centerOn(k, z) { if (z) cam.z = z; clamp(); cam.x = RG[k][1] - cw / cam.z / 2; cam.y = RG[k][2] - ch / cam.z / 2; clamp(); }
+export function centerOn(k, z) { if (z) cam.z = z; clamp(); cam.x = RG[k][1] - cw / cam.z / 2; cam.y = RG[k][2] - cy() / cam.z; clamp(); }
 // Smooth camera flight to a region (or world point); cb runs on arrival.
 let fly = null;
 export function flyTo(k, z, ms = 700, cb) {
   const x = typeof k === 'string' ? RG[k][1] : k[0], y = typeof k === 'string' ? RG[k][2] : k[1];
-  fly = { x0: cam.x + cw / cam.z / 2, y0: cam.y + ch / cam.z / 2, z0: cam.z, x, y, z1: Math.max(zMin(), Math.min(zMax(), z || cam.z)), t0: performance.now(), ms, cb };
+  fly = { x0: cam.x + cw / cam.z / 2, y0: cam.y + cy() / cam.z, z0: cam.z, x, y, z1: Math.max(zMin(), Math.min(zMax(), z || cam.z)), t0: performance.now(), ms, cb };
 }
 function stepFly(now) {
   if (!fly) return; const f = fly, s = Math.min(1, (now - f.t0) / f.ms), e = s < 0.5 ? 2 * s * s : 1 - (-2 * s + 2) ** 2 / 2;
-  cam.z = f.z0 * (f.z1 / f.z0) ** e; cam.x = f.x0 + (f.x - f.x0) * e - cw / cam.z / 2; cam.y = f.y0 + (f.y - f.y0) * e - ch / cam.z / 2; clamp();
+  cam.z = f.z0 * (f.z1 / f.z0) ** e; cam.x = f.x0 + (f.x - f.x0) * e - cw / cam.z / 2; cam.y = f.y0 + (f.y - f.y0) * e - cy() / cam.z; clamp();
   if (s >= 1) { fly = null; if (f.cb) f.cb(); }
 }
 export const toScreen = (x, y) => [(x - cam.x) * cam.z, (y - cam.y) * cam.z];
 
 function resize() {
-  const r = wrap.getBoundingClientRect(), cxw = cam.x + cw / cam.z / 2, cyw = cam.y + ch / cam.z / 2, first = !cw;
+  const r = wrap.getBoundingClientRect(), cxw = cam.x + cw / cam.z / 2, cyw = cam.y + cy() / cam.z, first = !cw;
   cw = r.width; ch = r.height; dpr = Math.min(2.5, devicePixelRatio || 1);
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-  if (first) fitKeys(MODE.view);
-  else { clamp(); cam.x = cxw - cw / cam.z / 2; cam.y = cyw - ch / cam.z / 2; clamp(); }
+  if (first) { fitKeys(MODE.view); if (HQ && !inBand(HQ, 80)) centerOn(HQ); } // the theatre does not fit a phone: start at HQ
+  else { clamp(); cam.x = cxw - cw / cam.z / 2; cam.y = cyw - cy() / cam.z; clamp(); }
 }
 
 // ---- hit testing ----
@@ -111,7 +117,7 @@ function input() {
   cv.addEventListener('pointermove', e => {
     if (!P.has(e.pointerId)) return; const p = pos(e), old = P.get(e.pointerId); P.set(e.pointerId, p);
     if (P.size === 1) {
-      if (!drag && Math.hypot(p[0] - sx0, p[1] - sy0) > 7) drag = true;
+      if (!drag && Math.hypot(p[0] - sx0, p[1] - sy0) > (e.pointerType === 'touch' ? 12 : 7)) drag = true; // finger taps wobble: don't pan on them
       if (drag) { cam.x -= (p[0] - old[0]) / cam.z; cam.y -= (p[1] - old[1]) / cam.z; clamp(); }
     } else if (P.size === 2 && pinch) {
       const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];

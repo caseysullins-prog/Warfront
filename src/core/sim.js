@@ -16,12 +16,17 @@ export const T = {
   mil: 0.035,     // allied militia: strength per second per allied region (up to milCap)
   milCap: 18,
   raid: 0.14,     // bomber raid: share of region strength destroyed (before AA)
+  warn: 20,       // seconds an enemy column takes to muster before an attack on you (your warning to send reserves)
 };
 
 export function log(m, h) { const S = G.S; S.log.unshift({ m, h: h ? 1 : 0, t: Math.floor(S.t) }); if (S.log.length > 30) S.log.length = 30; emit('log', { m, h }); }
 export const toast = m => emit('toast', m);
 export function gain(x) { const r0 = rank(); G.S.xp += x; const r1 = rank(); if (r1 > r0) { toast('Promoted to ' + RANKS[r1] + '!'); log('Promoted to ' + RANKS[r1], 1); emit('promote', r1); } }
 const R = (a, b) => a + Math.random() * (b - a);
+const who = fc => MODE.fac ? 'The ' + MODE.fac[fc | 0].n : MODE.e;
+// World news (rival factions fighting each other) goes to the log and ticker. Loud news (next to you, a capital, a faction
+// wiped out) is highlighted and toasted, at most one toast every 25 s so your own alerts are not drowned out; loud = 2 always toasts.
+function news(m, loud, h = loud) { const S = G.S; log(m, h); if (loud === 2 || (loud && !(S.wt > S.t))) { S.wt = S.t + 25; toast(m); } }
 const clone = c => addc(ZERO(), c);
 const DB = { A: 1.25, E: 1.15, N: 1.25 };
 // The enemy's industrial core (fast reinforcement) comes from the game mode: MODE.coreSet.
@@ -35,18 +40,24 @@ export const chance = (a, k) => odds(a, G.S.r[k].p * Math.sqrt(defb(k)) * 1.1);
 
 // ---- ownership changes ----
 function capture(k, comp, d0, how) {
-  const r = G.S.r[k], ai = how === 'ai'; r.o = 'A'; r.fort = 0; r.comp = comp; r.sh = G.S.t + 60; r.ct = G.S.t; sync(r);
+  const r = G.S.r[k], ai = how === 'ai'; if (MODE.fac) { const a = aiOf(r.fc); a.gr = 'A'; a.pv = a.gt = r.lt = G.S.t; r.lf = r.fc | 0; } r.o = 'A'; r.fort = 0; r.comp = comp; r.sh = G.S.t + 60; r.ct = G.S.t; sync(r);
   if (r.p < 1) { r.comp.inf += 1; sync(r); }
   const loot = Math.round(Math.min(d0, 40) * (ai ? 6 : 15) + (G.S.tk.e3 ? 300 * (MODE.incMul || 1) : 0)); G.S.f += loot; gain(Math.round((20 + d0 * (how === 'lead' ? 1.5 : 1)) * (ai ? 0.4 : 1)));
   log(`${ai ? 'Local forces retook' : 'Captured'} ${nm(k)} (+$${loot})`, 1); toast(nm(k) + ' captured!'); emit('capture', k);
   prog('cap', 1, k);
   if (!ai) emit('capture:choice', k);
-  if (!G.S.won && (MODE.all ? cnt('A') === TOTAL : k === CAPITAL)) end(true);
+  checkWin(k);
 }
+const checkWin = k => { if (!G.S.won && (MODE.all ? cnt('A') === TOTAL : k === CAPITAL)) end(true); };
 export function fall(k, p, fc) {
-  const r = G.S.r[k], was = r.o; r.o = 'E'; r.fc = fc; r.sh = G.S.t + 60; r.ct = G.S.t;
+  const S = G.S, r = S.r[k], was = r.o, wf = r.fc | 0; r.o = 'E'; r.fc = fc; r.sh = S.t + 60; r.ct = r.lt = S.t; r.lf = was === 'E' ? wf : was; // lf/lt: who lost it and when (they want it back)
+  if (MODE.fac && was === 'E') { const a = aiOf(wf); a.gr = fc | 0; a.gt = S.t; }
   if (MODE.fac && fc != null) { const a = aiOf(fc); a.xp += 20 + p * 0.3; if (a.tk.e3) a.f += 300 * (MODE.incMul || 1); } r.p = Math.max(3, p); delete r.comp; r.fort = 0;
-  if (was === 'A') { log(nm(k) + ' fell to the ' + facN(k), 1); toast(nm(k) + ' has fallen!'); } else log('The ' + facN(k) + ' seized ' + nm(k), 1);
+  if (was === 'A') { log(nm(k) + ' fell to the ' + facN(k), 1); toast(nm(k) + ' has fallen!'); }
+  else if (!MODE.fac || fc == null) log('The ' + facN(k) + ' seized ' + nm(k), 1);
+  else if (was === 'N') news(`${who(fc)} occupied ${nm(k)}`, front(k));
+  else { const gone = !Object.values(S.r).some(x => x.o === 'E' && (x.fc | 0) === wf);
+    news(`${who(fc)} seized ${nm(k)} from the ${MODE.fac[wf].n}${gone ? ': the ' + MODE.fac[wf].n + ' is wiped out' : ''}`, gone || front(k) || MODE.coreSet.has(k)); }
   emit('fall', k);
   if (k === HQ) { // the HQ falls: command moves to your strongest region; half the reserves are lost. Game over only with no land left.
     const S = G.S, nx = Object.keys(S.r).filter(n => S.r[n].o === 'A').sort((a, b) => S.r[b].p - S.r[a].p)[0];
@@ -62,7 +73,8 @@ export function reset() {
 
 // ---- battles: continuous attrition ----
 function battle(side, from, to, atk, extra) {
-  const r = G.S.r[to], b = Object.assign({ side, from, to, atk, a0: atk, def: r.p, d0: r.p, prog: 0.5, t: T.bdur, dur: T.bdur }, extra);
+  const r = G.S.r[to]; if (side === 'A' && MODE.fac && r.o === 'E') aiOf(r.fc).pv = G.S.t; // you attacked this faction: it is at war with you now
+  const b = Object.assign({ side, from, to, atk, a0: atk, def: r.p, d0: r.p, prog: 0.5, t: T.bdur, dur: T.bdur }, extra);
   G.B.push(b); emit('battle:start', b); return b;
 }
 function fight(b, dt) {
@@ -115,7 +127,7 @@ function arrive(m) {
   if (m.kind === 'bomber') {
     if (r.o !== 'A') return;
     const dmg = Math.max(1, r.p * T.raid * (1 - Math.min(0.75, 0.25 * S.b.aa)) * (S.tk.r2 ? 0.5 : 1)); hit(r, dmg);
-    log(`${MODE.e} bombers raided ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? ', AA fire cut the damage' : ', build AA defense to cut raids'}`, 1); emit('raid', { k: m.to }); return;
+    log(`${who(m.fc)} bombers raided ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? ', AA fire cut the damage' : ', build AA defense to cut raids'}`, 1); emit('raid', { k: m.to }); return;
   }
   if (r.o === 'E' && (r.fc | 0) === (m.fc | 0)) { r.p += m.pw; return; }
   if (m.kind === 'reinf') { const s = S.r[m.from]; if (s.o === 'E') s.p += m.pw; return; }
@@ -123,31 +135,65 @@ function arrive(m) {
   if (b) { b.atk += m.pw; b.t = Math.max(b.t, 8); return; }
   battle('E', m.from, m.to, m.pw, { fc: m.fc });
   if (m.to === HQ && r.o === 'A' && cpow(S.res) >= 1) { addc(r.comp, S.res); S.res = ZERO(); sync(r); log('Last stand: all reserves joined the defense of ' + nm(HQ), 1); }
-  if (r.o === 'A') { log(`${MODE.e} attacking ${nm(m.to)} with ${Math.round(m.pw)} strength`, 1); toast(nm(m.to) + ' is under attack!'); }
+  if (r.o === 'A') { log(`${who(m.fc)} attacking ${nm(m.to)} with ${Math.round(m.pw)} strength`, 1); toast(nm(m.to) + ' is under attack!'); }
 }
 
 // ---- Iron Pact AI ----
 const eTargeted = n => G.B.some(b => b.to === n && b.side === 'E') || G.moves.some(m => m.side === 'E' && m.kind === 'convoy' && m.to === n);
 function eOffensive() { for (let f = 0; f < (MODE.fac ? MODE.fac.length : 1); f++) eOff(f); }
+// World Conquest personalities (index = faction), from each one's signature unit and doctrine.
+// o: odds it needs (x T.eOdds), g: pause between offensives (x MODE.eGap), w: appetite for a side already at war,
+// v: drive to retake land it just lost, a: hostility to you, n: appetite for neutral land, p: seconds it leaves you alone unless you attack it first.
+const PER = [
+  { o: 0.85, g: 0.8, w: 0.3, v: 1.5, a: 1.2, n: 1, p: 240, t: 'Relentless' }, // Iron Pact: Steel Avalanche, relentless
+  { o: 1, g: 1, w: 0.8, v: 1.3, a: 1, n: 1, p: 480, t: 'Opportunist' }, // Atlantic Coalition: piles onto whoever is already fighting
+  { o: 1.15, g: 1.2, w: 0.3, v: 2, a: 1, n: 1, p: 600, t: 'Cautious, never forgives a lost region' }, // Euro Accord: cautious, always retakes its land
+  { o: 0.95, g: 0.9, w: 0.4, v: 1.3, a: 0.9, n: 1.4, p: 420, t: 'Expansionist' }, // Eastern Concord: expansionist
+  { o: 1, g: 1, w: 1, v: 1.2, a: 1, n: 1, p: 360, t: 'Vulture, strikes the distracted' }, // Gulf Compact: vulture, strikes the distracted
+  { o: 1.2, g: 1.2, w: 0.3, v: 2, a: 0.9, n: 1.2, p: 600, t: 'Defensive, never forgives a lost region' }, // Southern League: defensive
+  { o: 0.9, g: 0.8, w: 0.5, v: 1.5, a: 1.1, n: 1, p: 300, t: 'Aggressive, attacks in waves' }, // Pan-African Front: waves of infantry
+], P0 = { o: 1, g: 1, w: 0, v: 1, a: 1, n: 1, p: 0 };
+// A rival's temperament and who it is fighting (region panel).
+export function stance(f) {
+  const S = G.S, w = S.war || {}, foes = new Set(); if (S.t - aiOf(f).pv < 600) foes.add('A');
+  for (const key in w) if (S.t - w[key] < 600) { const [x, y] = key.split('>'); if (+x === f) foes.add(y); else if (y === String(f)) foes.add(x); }
+  return PER[f].t + ' · ' + (foes.size ? 'at war with ' + [...foes].map(x => x === 'A' ? 'you' : 'the ' + MODE.fac[x].n).join(', ') : 'at peace');
+}
 function eOff(f) {
-  const L = MODE.fac ? leader() : null, S = G.S, want = Math.min(4, 1 + Math.floor(S.t / T.offT)), mine = x => x.side === 'E' && (x.fc | 0) === f;
+  const L = MODE.fac ? leader() : null, S = G.S, P = MODE.fac ? PER[f] || P0 : P0, a = MODE.fac && aiOf(f), want = Math.min(4, 1 + Math.floor(S.t / T.offT)), mine = x => x.side === 'E' && (x.fc | 0) === f;
   if (G.B.filter(mine).length + G.moves.filter(m => mine(m) && m.kind === 'convoy').length >= want) return;
   const eg = typeof S.eg === 'object' ? S.eg : (S.eg = {});
   if (MODE.eGap && S.t < (eg[f] || 0)) return; // slow campaigns: minimum seconds between a faction's offensives
+  const own = k => S.r[k].o === 'E' && (S.r[k].fc | 0) === f, av = k => (S.r[k].p - keep(k)) * 0.7, id = t => t.o === 'A' ? 'A' : t.o === 'E' ? t.fc | 0 : null;
+  const war = {}; for (const b of G.B) war[id(S.r[b.to])] = 1; // sides already fighting somewhere
   let best = null, bs = 0;
-  for (const k in S.r) {
-    const r = S.r[k], av = (r.p - keep(k)) * 0.7; if (r.o !== 'E' || (r.fc | 0) !== f || av < 6) continue;
-    for (const n of NB[k]) {
-      const t = S.r[n]; if ((t.o === 'E' && (t.fc | 0) === f) || eTargeted(n) || G.B.some(b => b.to === n) || t.sh > S.t) continue;
-      const tid = t.o === 'A' ? 'A' : t.o === 'E' ? t.fc | 0 : null, gang = L && L.n >= 12 && tid !== null ? (String(tid) === String(L.id) ? 1.5 : 0.7) : 1; // the world gangs up on the leader
-      const s = av / (t.p * Math.sqrt(defb(n)) + 2) * (t.o === 'A' ? 1.1 : 1) * (n === HQ ? 1.2 : 1) * gang * R(0.85, 1.15);
-      if (s > bs) { bs = s; best = [k, n]; }
-    }
+  for (const n in S.r) {
+    const t = S.r[n]; if (own(n) || eTargeted(n) || busy(n) || t.sh > S.t) continue;
+    if (t.o === 'A' && a && !(a.pv >= 0) && S.t < P.p && !(L && L.id === 'A' && L.n >= 12)) continue; // not at war with you yet
+    const src = NB[n].filter(k => own(k) && av(k) >= 6).sort((x, y) => av(y) - av(x)); if (!src.length) continue;
+    src.length = !MODE.fac ? 1 : t.o === 'A' ? Math.min(2, src.length) : src.length; // campaign: one region attacks at a time; World Conquest: up to two against you, every bordering region against rivals and neutrals
+    const tid = id(t), gang = L && L.n >= 12 && tid !== null ? (String(tid) === String(L.id) ? 1.5 : 0.7) : 1; // the world gangs up on the leader
+    const s = src.reduce((x, k) => x + av(k), 0) / (t.p * Math.sqrt(defb(n)) + 2) * (t.o === 'A' ? 1.1 * P.a : 1) * (n === HQ ? 1.2 : 1) * gang * R(0.85, 1.15)
+      * (t.lf === f && S.t - t.lt < 300 ? P.v : 1) * (a && tid !== null && String(a.gr) === String(tid) && S.t - a.gt < 300 ? 1.25 : 1) * (tid !== null && tid !== 'A' && war[tid] ? 1 + P.w : 1) * (t.o === 'N' ? P.n : 1);
+    if (s > bs) { bs = s; best = [src, n]; }
   }
-  if (!best || bs < T.eOdds) return;
-  const [k, n] = best, src = S.r[k], pw = (src.p - keep(k)) * 0.7; src.p -= pw;
-  send('E', 'convoy', k, n, mix(pw), { pw, fc: f }); if (MODE.eGap) eg[f] = S.t + MODE.eGap;
-  if (S.r[n].o === 'A') { log(`${MODE.e} forces massing toward ${nm(n)}`, 1); if (n === HQ) toast('Enemy forces massing toward your HQ!'); }
+  // aiEcon masses new troops next to the best target until the odds are good enough; it builds up against you only to retake its land or stop the leader
+  if (a) { const t = best && S.r[best[1]]; a.tg = t && (t.o !== 'A' || t.lf === f || (L && L.id === 'A' && L.n >= 12)) ? best[1] : null; }
+  // the longer a faction sits still, the lower the odds it accepts (stalemates break)
+  if (!best || bs < T.eOdds * P.o * (a ? Math.max(0.7, 1 - (S.t - (a.lo || 0)) / 1500) : 1)) return;
+  const [src, n] = best, t = S.r[n], tid = id(t);
+  // World Conquest: against you a rival commits about 3.5x what it expects to need, so the warning gives you a fair chance to reinforce
+  const all = src.reduce((x, k) => x + av(k), 0), sh = MODE.fac && t.o === 'A' ? Math.min(1, (t.p * Math.sqrt(defb(n)) + 2) * 3.5 / all) : 1;
+  let tot = 0, eta = 0;
+  for (const k of src) { const pw = av(k) * sh, d = travel(k, n) + (t.o === 'A' ? T.warn : 0); tot += pw; eta = Math.max(eta, d); S.r[k].p -= pw; send('E', 'convoy', k, n, mix(pw), { pw, fc: f, t: d, dur: d }); }
+  if (MODE.eGap) eg[f] = S.t + MODE.eGap * P.g;
+  let dw = false;
+  if (a) { a.lo = S.t; const w = S.war || (S.war = {}), key = f + '>' + tid; // a new war (or one after 10 quiet minutes) makes the news
+    if (tid !== null && !(S.t - w[key] < 600)) { dw = tid === 'A'; news(`${who(f)} declared war on ${dw ? 'you' : 'the ' + MODE.fac[tid].n}`, !dw && front(n), 1); }
+    if (tid !== null) w[key] = S.t;
+    if (t.lf === f && S.t - t.lt < 300 && tid !== null && tid !== 'A') news(`${who(f)} counterattacks to retake ${nm(n)}`, front(n)); }
+  if (t.o === 'A') { log(`${who(f)} ${a && t.lf === f && S.t - t.lt < 300 ? 'counterattack' : 'forces'} massing toward ${nm(n)}: ${Math.round(tot)} strength, arriving in ${Math.round(eta)}s`, 1);
+    toast(`${dw ? who(f) + ' declared war! ' : ''}${n === HQ ? 'Your HQ' : nm(n)}: ${Math.round(tot)} enemy strength arriving in ${Math.round(eta)}s. Send reserves!`); }
 }
 // Rear regions stream reinforcements toward the front.
 function eReinforce() {
@@ -166,7 +212,7 @@ function eRaid() {
   for (const k in S.r) if (S.r[k].o === 'A' && S.r[k].p > 4) { const src = NB[k].find(n => S.r[n].o === 'E') || NB[k].flatMap(n => NB[n]).find(n => S.r[n].o === 'E'); if (src) t.push([k, src]); }
   if (!t.length) return;
   const [k, src] = t[Math.floor(Math.random() * t.length)];
-  send('E', 'bomber', src, k, ZERO(), { pw: 0 }); toast('Bombers inbound: ' + nm(k));
+  send('E', 'bomber', src, k, ZERO(), { pw: 0, fc: G.S.r[src].fc }); toast('Bombers inbound: ' + nm(k));
 }
 // Allied AI: small local counterattacks at favorable odds, so the front moves both ways.
 function aCounter() {
@@ -183,7 +229,7 @@ function aCounter() {
 
 // ---- abilities ----
 function strike(type, k) {
-  const r = G.S.r[k], a = ABL[type]; if (r.o !== 'E') return;
+  const r = G.S.r[k], a = ABL[type]; if (r.o !== 'E') return; if (MODE.fac) aiOf(r.fc).pv = G.S.t;
   const d = Math.min(r.p, Math.max(a.m, r.p * a.f) * (G.S.tk.f1 && type !== 'b2' ? 1.25 : 1) * (hasDoc(2) ? 1.5 : 1)); hit(r, d); const b = busy(k); if (b) b.def = r.p;
   gain(4); log(`${a.n} hit ${nm(k)} (-${Math.round(d)})`, 1);
 }
@@ -224,7 +270,7 @@ function unrest() {
   for (const k in S.r) {
     const r = S.r[k]; if (r.o === 'N' || !r.ct || S.t - r.ct > 300 || r.p >= 10 || busy(k) || k === HQ) continue;
     const home = r.o === 'A' ? MODE.me && MODE.me.cont : MODE.fac[r.fc | 0].cont; if (home && home.includes(k)) continue;
-    if (Math.random() < 0.06) { const was = r.o === 'A' ? MODE.p : facN(k); r.o = 'N'; r.p = 10; delete r.comp; delete r.fc; r.ex = 0; log(`Revolt in ${nm(k)}: it broke away from ${was}`, 1); emit('fall', k); }
+    if (Math.random() < 0.06) { const was = r.o === 'A' ? MODE.pp : 'the ' + facN(k); r.lf = r.o === 'A' ? 'A' : r.fc | 0; r.lt = S.t; r.o = 'N'; r.p = 10; delete r.comp; delete r.fc; r.ex = 0; log(`Revolt in ${nm(k)}: it broke away from ${was}`, 1); emit('fall', k); }
   }
 }
 function aiEcon(dt) {
@@ -240,10 +286,11 @@ function aiEcon(dt) {
     const press = k => Math.max(0, ...NB[k].filter(foe).map(n => S.r[n].p)) / (S.r[k].p + 1);
     const fr = mine.filter(k => NB[k].some(foe));
     const hit = x => S.r[x.to].o === 'E' && (S.r[x.to].fc | 0) === f && (x.fc | 0) !== f; // under attack, or a column on its way
-    const threat = G.B.some(hit) || G.moves.some(x => x.kind === 'convoy' && hit(x)) || fr.some(k => press(k) > 1.5);
+    const att = G.B.some(hit) || G.moves.some(x => x.kind === 'convoy' && hit(x)), threat = att || fr.some(k => press(k) > 1.5) || S.t - a.gt < 90; // attacked, outnumbered, or just lost land
     // Split income like a player would: mostly troops under threat, otherwise invest in the economy and research.
     const tr = threat ? 0.9 : 0.6; a.f += got * (1 - tr); let buy = got * tr;
     if (G.B.some(hit) && a.f > 0) { buy += a.f * 0.5; a.f *= 0.5; } // dip into savings only while actually under attack
+    const nx = aiNext(a, f), keepF = Math.max(nx ? tcost(nx, a.tk) : 0, 1000 * m) * 1.5; if (a.f > keepF) { const x = (a.f - keepF) * 0.25; buy += x; a.f -= x; } // no idle war chest beyond the next purchase
     if (!a.rs && aiNext(a, f)) { const id = aiNext(a, f), c = tcost(id, a.tk); if (a.f >= c) { a.f -= c; a.rs = { id, t: tdur(id, under('E', f)) }; } }
     else {
       const k = mine.filter(k => (S.r[k].ex || 0) < 3 && !busy(k)).sort((x, y) => fr.includes(x) - fr.includes(y) || EXT[EXP[y]][1] - EXT[EXP[x]][1])[0];
@@ -251,7 +298,8 @@ function aiEcon(dt) {
     }
     // Troops: about what a player gets per dollar, with the same rank and tech bonuses.
     const t = a.tk, pw = buy / 100 * 1.3 / strain('E', f) * (1 + 0.5 * under('E', f)) * (1 + 0.05 * aRank(a)) * (1 + 0.05 * ['a0', 'f3', 'r1', 'r3'].filter(x => t[x]).length + (t.doc && [0, 1, 6].includes(f) ? 0.1 : 0));
-    const to = fr.sort((x, y) => press(y) - press(x))[0] || mine.find(k => NB[k].some(n => S.r[n].o === 'N')) || mine[0];
+    const stage = !att && a.tg && !mine.includes(a.tg) && NB[a.tg].filter(k => mine.includes(k)).sort((x, y) => S.r[y].p - S.r[x].p)[0]; // mass next to the planned target
+    const to = stage || fr.sort((x, y) => press(y) - press(x))[0] || mine.find(k => NB[k].some(n => S.r[n].o === 'N')) || mine[0];
     S.r[to].p += pw;
   });
 }
@@ -347,10 +395,10 @@ export const A = {
     if (k === HQ) { addc(r.comp, c); sync(r); } else send('A', 'reinf', HQ, k, c);
     return true;
   },
-  secureCost: k => Math.round((300 + G.S.r[k].p * 40) * (MODE.fac ? 1.5 : 1)),
+  secureCost: k => Math.round((300 + G.S.r[k].p * 40) * (MODE.fac ? 1.5 : 1) * (1 + 0.3 * (G.S.ns || 0))), // each country you win over costs 30% more than the last
   secure(k) {
     const r = G.S.r[k], c = A.secureCost(k); if (G.S.f < c || r.o !== 'N' || !front(k) || busy(k)) return;
-    G.S.f -= c; r.o = 'A'; r.comp = { ...ZERO(), inf: 8 + 2 * (INC[k] || 2) }; r.sh = G.S.t + 60; r.ct = G.S.t; sync(r); gain(15); log(nm(k) + ' joined ' + MODE.pp); toast(nm(k) + ' secured'); emit('capture', k); prog('sec', 1); return true;
+    G.S.f -= c; G.S.ns = (G.S.ns || 0) + 1; r.o = 'A'; r.comp = { ...ZERO(), inf: 8 + 2 * (INC[k] || 2) }; r.sh = G.S.t + 60; r.ct = G.S.t; sync(r); gain(15); log(nm(k) + ' joined ' + MODE.pp); toast(nm(k) + ' secured'); emit('capture', k); prog('sec', 1); checkWin(k); return true;
   },
   // Strongest allied neighbor of k (its garrison can join an assault).
   src(k) { let b = null; for (const n of NB[k]) { const r = G.S.r[n]; if (r.o === 'A' && r.p >= 3 && (!b || r.p > G.S.r[b].p)) b = n; } return b; },

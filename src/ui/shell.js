@@ -18,7 +18,7 @@ function tab(t, open = true) {
 }
 $('.tabs').addEventListener('click', e => {
   const b = e.target.closest('.tab'); if (!b) return;
-  if (b.dataset.t === cur && sheet.classList.contains('open')) sheet.classList.remove('open'); else tab(b.dataset.t);
+  if (b.dataset.t === cur && sheet.classList.contains('open')) sheet.classList.remove('open', 'full'); else tab(b.dataset.t);
 });
 $('#grab').onclick = () => sheet.classList.toggle('open');
 on('select', () => tab('region'));
@@ -35,8 +35,12 @@ function roll() {
 }
 function push(m, h) { heads.unshift({ m, b: h }); if (heads.length > 4) heads.length = 4; dirty = true; if (!tk.textContent || still) roll(); }
 tk.addEventListener('animationiteration', () => { if (dirty) roll(); });
-for (const l of G.S.log.slice(0, 4).reverse()) push(l.m, l.h);
+// a new game, another mode or a loaded slot brings its own headlines (old ones would show another war's news)
+let shown = null;
+const fromSave = () => { if (shown === G.S) return; shown = G.S; heads.length = 0; for (const l of G.S.log.slice(0, 4).reverse()) push(l.m, l.h); roll(); };
+fromSave();
 on('log', ({ m, h }) => push(m, h));
+on('change', fromSave);
 
 // ---- sound toggle ----
 const snd = $('#snd');

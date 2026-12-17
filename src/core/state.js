@@ -85,14 +85,14 @@ export const START = {
 // ---- game modes: same engine, different side, map, names and save ----
 export const MODES = {
   liberty: { id: 'liberty', kit: 'liberty', n: 'Operation Liberty', side: 'USA', p: 'Allied', pp: 'the Allies', e: 'Iron Pact', hq: 'use', cap: 'mos', key: 'warfront3', start: START,
-    core: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], view: ['usw', 'use', 'uk', 'mos', 'tur', 'sca'], eProd: 1,
+    core: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], view: ['usw', 'use', 'uk', 'mos', 'tur', 'sca'], eProd: 1, eGap: 45,
     blurb: 'Lead the US-led Allies against the Iron Pact. Capture Moscow to win.',
     intro: 'War has broken out. The Iron Pact is pushing west and you have been handed a US command.',
     ranks: RANKS.slice(), ab: AB.slice(), units: { inf: 'Infantry squad', tank: 'M1A2 Abrams', arty: 'M142 HIMARS', heli: 'AH-64 Apache', drone: 'MQ-9 Reaper' }, b2: 'B-2 strike',
     short: { inf: 'Inf', tank: 'Abrams', arty: 'HIMARS', heli: 'Apache', drone: 'Reaper', at: 'Javelin' },
     kind: { inf: 'Infantry', tank: 'Main battle tank', arty: 'Rocket artillery', heli: 'Attack helicopter', drone: 'Strike drone' } },
   pact: { id: 'pact', kit: 'pact', n: 'Operation Iron Tide', side: 'Iron Pact', p: 'Iron Pact', pp: 'the Iron Pact', e: 'Atlantic Coalition', hq: 'mos', cap: 'use', key: 'warfront3-pact', start: START_PACT,
-    core: ['use', 'usm', 'tex', 'usw', 'cne', 'uk'], view: ['ger', 'mos', 'kaz', 'tur', 'sca', 'ukr'], eProd: 0.55, incMul: 2.2,
+    core: ['use', 'usm', 'tex', 'usw', 'cne', 'uk'], view: ['ger', 'mos', 'kaz', 'tur', 'sca', 'ukr'], eProd: 2.5, incMul: 2, eGap: 45,
     blurb: 'Command the Iron Pact from Moscow and break the Atlantic Coalition. Capture the US East Coast to win.',
     intro: 'The Atlantic Coalition has mobilized on every front. You command the Iron Pact from Moscow.',
     ranks: ['Junior Lieutenant', 'Lieutenant', 'Senior Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel', 'Major General', 'Lieutenant General', 'Colonel General'],
@@ -249,7 +249,8 @@ export const under = (o, fc) => { if (!MODE.fac) return 0; const L = leader(); i
 export const strain = (o, fc) => { if (!MODE.fac) return 1; const n = owners()[o === 'A' ? 'A' : fc | 0] || 0; return 1 + 0.04 * Math.max(0, n - 8); };
 export const incOf = (o, fc) => { let s = 0; const S = G.S;
   const n = MODE.fac ? Object.values(S.r).filter(r => r.o === o && (o === 'A' || (r.fc | 0) === (fc | 0))).length : 0, ext = n > 12 ? Math.sqrt(12 / n) : 1; // big empires are stretched thin
-  for (const k in S.r) { const r = S.r[k]; if (r.o !== o || (o === 'E' && (r.fc | 0) !== (fc | 0))) continue; s += (INC[k] || 2) * (MODE.incMul || 1) * ext * (r.req > S.t ? 0.5 : 1) + exInc(k, o, fc); }
+  const hm = MODE.fac && (o === 'A' ? MODE.me : MODE.fac[fc | 0]), home = k => hm && hm.cont.includes(k); // ...but never at home
+  for (const k in S.r) { const r = S.r[k]; if (r.o !== o || (o === 'E' && (r.fc | 0) !== (fc | 0))) continue; s += (INC[k] || 2) * (MODE.incMul || 1) * (home(k) ? 1 : ext) * (r.req > S.t ? 0.5 : 1) + exInc(k, o, fc); }
   return s * (tkOf(o, fc).e2 ? 1.1 : 1) + 12 * ((o === 'A' ? S.b.hq : ((S.ai || {})[fc | 0] || {}).hq || 1) - 1); }; // + HQ levels, the AI's too
 export const inc = () => Math.round(incOf('A'));
 export const fm = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.floor(n).toLocaleString();
