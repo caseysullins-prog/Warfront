@@ -17,6 +17,9 @@ export const T = {
   milCap: 18,
   raid: 0.14,     // bomber raid: share of region strength destroyed (before AA)
   warn: 20,       // seconds an enemy column takes to muster before an attack on you (your warning to send reserves)
+  dig: 0.9,       // campaign: the enemy capital's garrison limit grows this much per home region it has lost (it digs in) ...
+  digT: 3000,     // ... fading to nothing by this many seconds of war (a fast blitz meets a fortress, a long war an exhausted enemy)
+  parti: 20,      // campaign: occupied enemy home regions held with less than this can rise up in their first 5 minutes
 };
 
 export function log(m, h) { const S = G.S; S.log.unshift({ m, h: h ? 1 : 0, t: Math.floor(S.t) }); if (S.log.length > 30) S.log.length = 30; emit('log', { m, h }); }
@@ -31,7 +34,16 @@ const clone = c => addc(ZERO(), c);
 const DB = { A: 1.25, E: 1.15, N: 1.25 };
 // The enemy's industrial core (fast reinforcement) comes from the game mode: MODE.coreSet.
 // Strength an enemy region keeps home (the capital keeps a big guard).
-const keep = k => k === CAPITAL ? 40 + G.S.t / 6 : 4;
+const keep = k => k === CAPITAL ? Math.max(40 + G.S.t / 6, MODE.fac ? 0 : hold(k)) : 4;
+// Campaign: strength the enemy wants in region k so that your best strike on it (70% of your biggest neighboring garrison,
+// your reserves and every column or battle already aimed at it) has poor odds. Its capital never drops below this.
+function hold(k) {
+  const S = G.S; let a = Math.max(0, ...NB[k].map(n => S.r[n].o === 'A' ? S.r[n].p * 0.7 : 0)) + cpow(S.res);
+  for (const x of [...G.B, ...G.moves]) if (x.side === 'A' && x.to === k) a += x.units ? cpow(x.units) : x.atk;
+  return a / (1.55 * Math.sqrt(defb(k)));
+}
+// Campaign: most strength an enemy region builds up; the capital digs in as the enemy loses its home regions.
+const eCap = k => (MODE.eCap || T.eCap) * (k === CAPITAL ? 2.5 * (1 + T.dig * Math.max(0, 1 - G.S.t / T.digT) * MODE.core.filter(c => G.S.r[c].o !== 'E').length) : 1);
 
 // Defense multiplier of a region (terrain + fortifications + capital).
 export const defb = k => { const r = G.S.r[k]; return DB[r.o] * (1 + 0.3 * (r.fort || 0)) * (k === CAPITAL && r.o === 'E' ? 1.5 : 1) * (r.o !== 'N' && hasDoc(5, r.o, r.fc) ? 1.25 : 1) * (r.o !== 'N' && hasDoc(6, r.o, r.fc) ? 1.2 : 1); };
@@ -44,6 +56,7 @@ function capture(k, comp, d0, how) {
   if (r.p < 1) { r.comp.inf += 1; sync(r); }
   const loot = Math.round(Math.min(d0, 40) * (ai ? 6 : 15) + (G.S.tk.e3 ? 300 * (MODE.incMul || 1) : 0)); G.S.f += loot; gain(Math.round((20 + d0 * (how === 'lead' ? 1.5 : 1)) * (ai ? 0.4 : 1)));
   log(`${ai ? 'Local forces retook' : 'Captured'} ${nm(k)} (+$${loot})`, 1); toast(nm(k) + ' captured!'); emit('capture', k);
+  if (!MODE.fac && MODE.coreSet.has(k) && G.S.t < T.digT) log(`The ${MODE.e} is pulling back to dig in around ${nm(CAPITAL)}`, 1);
   prog('cap', 1, k);
   if (!ai) emit('capture:choice', k);
   checkWin(k);
@@ -125,8 +138,10 @@ function arrive(m) {
     return;
   }
   if (m.kind === 'bomber') {
+    const aa = (1 - Math.min(0.75, 0.25 * S.b.aa)) * (S.tk.r2 ? 0.5 : 1), b = r.o === 'E' && G.B.find(x => x.to === m.to && x.side === 'A' && x.comp);
+    if (b) { const dmg = b.atk * T.raid * aa; scale(b.comp, 1 - dmg / b.atk); b.atk = cpow(b.comp); log(`${who(m.fc)} bombers struck your assault on ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? '' : ', build AA defense to cut raids'}`, 1); emit('raid', { k: m.to }); return; }
     if (r.o !== 'A') return;
-    const dmg = Math.max(1, r.p * T.raid * (1 - Math.min(0.75, 0.25 * S.b.aa)) * (S.tk.r2 ? 0.5 : 1)); hit(r, dmg);
+    const dmg = Math.max(1, r.p * T.raid * aa); hit(r, dmg);
     log(`${who(m.fc)} bombers raided ${nm(m.to)} (-${Math.round(dmg)})${S.b.aa ? ', AA fire cut the damage' : ', build AA defense to cut raids'}`, 1); emit('raid', { k: m.to }); return;
   }
   if (r.o === 'E' && (r.fc | 0) === (m.fc | 0)) { r.p += m.pw; return; }
@@ -171,6 +186,7 @@ function eOff(f) {
     const t = S.r[n]; if (own(n) || eTargeted(n) || busy(n) || t.sh > S.t) continue;
     if (t.o === 'A' && a && !(a.pv >= 0) && S.t < P.p && !(L && L.id === 'A' && L.n >= 12)) continue; // not at war with you yet
     const src = NB[n].filter(k => own(k) && av(k) >= 6).sort((x, y) => av(y) - av(x)); if (!src.length) continue;
+    if (!MODE.fac && t.o === 'N' && front(n) && av(src[0]) - t.p * 1.2 < hold(n)) continue; // campaign: no land grab next to you that it could not hold
     src.length = !MODE.fac ? 1 : t.o === 'A' ? Math.min(2, src.length) : src.length; // campaign: one region attacks at a time; World Conquest: up to two against you, every bordering region against rivals and neutrals
     const tid = id(t), gang = L && L.n >= 12 && tid !== null ? (String(tid) === String(L.id) ? 1.5 : 0.7) : 1; // the world gangs up on the leader
     const s = src.reduce((x, k) => x + av(k), 0) / (t.p * Math.sqrt(defb(n)) + 2) * (t.o === 'A' ? 1.1 * P.a : 1) * (n === HQ ? 1.2 : 1) * gang * R(0.85, 1.15)
@@ -208,7 +224,8 @@ function eReinforce() {
   }
 }
 function eRaid() {
-  const S = G.S, t = [];
+  const S = G.S, t = [], b = !MODE.fac && G.B.find(b => b.side === 'A' && b.comp && S.r[b.to].o === 'E');
+  if (b) { send('E', 'bomber', b.to, b.to, ZERO(), { pw: 0 }); toast('Bombers inbound: your assault on ' + nm(b.to)); return; } // campaign: it bombs your spearhead
   for (const k in S.r) if (S.r[k].o === 'A' && S.r[k].p > 4) { const src = NB[k].find(n => S.r[n].o === 'E') || NB[k].flatMap(n => NB[n]).find(n => S.r[n].o === 'E'); if (src) t.push([k, src]); }
   if (!t.length) return;
   const [k, src] = t[Math.floor(Math.random() * t.length)];
@@ -268,7 +285,8 @@ function aiNext(a, f) {
 function unrest() {
   const S = G.S;
   for (const k in S.r) {
-    const r = S.r[k]; if (r.o === 'N' || !r.ct || S.t - r.ct > 300 || r.p >= 10 || busy(k) || k === HQ) continue;
+    const r = S.r[k]; if (r.o === 'N' || !r.ct || S.t - r.ct > 300 || r.p >= (MODE.fac ? 10 : T.parti) || busy(k) || k === HQ) continue;
+    if (!MODE.fac) { if (r.o === 'A' && MODE.coreSet.has(k) && Math.random() < 0.08) { log(`Partisans rose up in ${nm(k)}`, 1); fall(k, 10 + r.p); } continue; } // campaign: the enemy's occupied homeland fights back
     const home = r.o === 'A' ? MODE.me && MODE.me.cont : MODE.fac[r.fc | 0].cont; if (home && home.includes(k)) continue;
     if (Math.random() < 0.06) { const was = r.o === 'A' ? MODE.pp : 'the ' + facN(k); r.lf = r.o === 'A' ? 'A' : r.fc | 0; r.lt = S.t; r.o = 'N'; r.p = 10; delete r.comp; delete r.fc; r.ex = 0; log(`Revolt in ${nm(k)}: it broke away from ${was}`, 1); emit('fall', k); }
   }
@@ -339,7 +357,7 @@ export function tick(dt) {
 
   for (const k in S.r) {
     const r = S.r[k];
-    if (r.o === 'E') { if (!MODE.fac) r.p = Math.min((MODE.eCap || T.eCap) * (k === CAPITAL ? 2.5 : 1), r.p + dt * T.eProd * MODE.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : MODE.coreSet
+    if (r.o === 'E') { if (!MODE.fac) r.p = Math.min(eCap(k), r.p + dt * T.eProd * MODE.eProd * (INC[k] || 2) * (k === CAPITAL ? 3 : MODE.coreSet
 .has(k) ? 1 : 0.5) * ramp); }
     else if (r.o === 'N') { if (r.p < 25) r.p += dt * 0.02; }
     else if (r.o === 'A') { if (!r.comp) r.comp = { ...ZERO(), inf: r.p }; const h = k === HQ ? 2 : 1; if (r.p < T.milCap * h && !busy(k)) r.comp.inf += dt * T.mil * h; sync(r); }
@@ -351,7 +369,7 @@ export function tick(dt) {
   if ((S.ne -= dt) <= 0) { S.ne = 8; eReinforce(); }
   if ((S.na -= dt) <= 0) { S.na = R(10, 16); aCounter(); }
   if (!S.rs && S.rq && S.rq.length) { S.rq = S.rq.filter(id => !S.tk[id]); const id = S.rq.find(id => !techWhy(id, S.tk, rank()) && S.f >= tcost(id)); if (id) { S.rq = S.rq.filter(x => x !== id); A.research(id); } }
-  if (MODE.fac && (S.nu = (S.nu || 20) - dt) <= 0) { S.nu = 20; unrest(); }
+  if ((S.nu = (S.nu || 20) - dt) <= 0) { S.nu = 20; unrest(); }
   if (S.rs && (S.rs.t -= dt) <= 0) { const id = S.rs.id; S.tk[id] = 1; S.rs = null; gain(id === 'doc' ? 60 : 10 + 10 * +id[1]); log('Research complete: ' + techName(id), 1); toast('Research complete: ' + techName(id)); emit('tech', id); }
   if (MODE.fac && (S.nai = (S.nai || 0) - dt) <= 0) { S.nai = 5; aiEcon(5); }
   if ((S.nr -= dt) <= 0) { S.nr = Math.max(35, 80 - S.t / 30) * R(0.8, 1.2); eRaid(); }
