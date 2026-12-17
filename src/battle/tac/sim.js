@@ -14,6 +14,8 @@ function fx(T, k, x, y, x2, y2, s, life) { if (T.fx.length < 300) T.fx.push({ k,
 const byId = (T, id) => { if (id == null) return null; for (const s of T.sq) if (s.id === id) return s; return null; };
 const hAt = (T, x, y) => { if (!T.h) return 0; const i = Math.floor(x / CS), j = Math.floor(y / CS); return i < 0 || j < 0 || i >= T.gw || j >= T.gh ? 0 : T.h[j * T.gw + i]; };
 const spotted = (s, bySide) => (bySide === 'A' ? s.seen : s.seenE);
+// can squad s hurt e at all? (aircraft: needs an AA value, mortars can't, drones only by AT/heli/IFV; armour: needs penetration)
+const canHit = (s, e) => (e._K.fly ? !!AA[s.kind] && !s._K.indirect && (e.kind !== 'drone' || s.kind === 'at' || s.kind === 'heli' || s.kind === 'ifv') : !e._K.veh || s._K.at > 0);
 // path for an order: air units fly straight, ground units path-find
 const fp = (T, s, x, y) => (s._K.fly ? [[clamp(x, 10, T.W - 10), clamp(y, 10, T.H - 10)]] : findPath(T, s.x, s.y, x, y, s._K.veh));
 const ST0 = () => ({ arty: 0, mortar: 0, rkt: 0, msl: 0, air: 0 });
@@ -97,6 +99,9 @@ export function order(T, who, ord) {
     if (s.state === 'broken' || s.state === 'routed') { if (s.side === 'A') msg(T, `${s.name} won't respond — ${s.state}!`, s.side, s.x, s.y); continue; }
     if (s._K.fly && s.rr && (s.rr === 'arm' || !(s.msl > 0))) { msg(T, `${s.name} is rearming`, s.side, s.x, s.y); continue; }
     let t = ord.t || 'move';
+    const tg0 = t === 'attack' && s.kind !== 'drone' && byId(T, ord.tgt);
+    if (tg0 && !canHit(s, tg0)) { if (s.side === 'A') msg(T, `${s.name} can't hurt ${tg0.name}`, s.side, s.x, s.y); k++; continue; }
+    if (t === 'attack' && !tg0 && s.kind !== 'drone' && ord.x != null) t = 'move'; // Attack on open ground = advance there, firing on the way
     if (s.state === 'pinned' && s.side === 'A' && t !== 'retreat' && t !== 'fast' && t !== 'hold') msg(T, `${s.name} is pinned: use Fast or Retreat to pull them out`, s.side, s.x, s.y);
     let x = ox, y = oy;
     if (s.kind === 'drone') { // drone: every order just moves its orbit (attack = orbit the target, retreat = orbit home)
@@ -250,7 +255,8 @@ function pick(T, s) {
   let best = null, bs = -1e9;
   if (o.t === 'attack') {
     const f = byId(T, o.tgt);
-    if (f && alive(f) && spotted(f, s.side) && Math.hypot(f.x - s.x, f.y - s.y) < rng && (K.indirect || T._vis[s._idx * n + f._idx] > 0.15) && !(f._K.veh && !K.at)) best = f;
+    const fd = f && Math.hypot(f.x - s.x, f.y - s.y);
+    if (f && alive(f) && spotted(f, s.side) && fd < rng && (K.indirect ? fd >= K.minRng : T._vis[s._idx * n + f._idx] > 0.15) && canHit(s, f)) best = f;
   }
   if (!best) for (const e of T.sq) {
     if (e.side === s.side || e.state === 'dead' || !spotted(e, s.side)) continue;
@@ -263,7 +269,7 @@ function pick(T, s) {
     if (o.t === 'hold' && d > rng * 0.6 && !recent) continue;
     if (o.t === 'sneak' && d > 150 && !recent) continue;
     let sc = 1 - d / rng + R() * 0.1;
-    if (ev) sc += K.at >= 5 ? 1.5 : -0.8; else if (K.at >= 9 && !K.veh) sc -= 0.6;
+    if (ev) sc += K.at >= 5 && (e._K.fly || K.at * 1.35 > KIND[e.kind].arm[face(e, s.x, s.y)]) ? 1.5 : -0.8; else if (K.at >= 9 && !K.veh) sc -= 0.6; // armour it can't penetrate from here: not worth the rounds
     if (e.kind === 'mg') sc += 0.3;
     if (e.state === 'broken' || e.state === 'routed') sc -= 0.4;
     if (e === s._lt) sc += 0.3;
@@ -320,7 +326,7 @@ function move(T, s, dt) {
   if (o.t === 'attack') {
     const t = byId(T, o.tgt);
     if (!t || !alive(t)) { o.t = 'idle'; o.path = []; s._pi = 0; }
-    else if (s._t === t && (K.indirect || Math.hypot(t.x - s.x, t.y - s.y) < K.rng * (veh ? 0.7 : 0.5))) { if (s._pi < o.path.length) { o.path = []; s._pi = 0; s._halt = 0; } } // attack = close to effective range, then fight
+    else if ((s._t === t || (K.indirect && Math.hypot(t.x - s.x, t.y - s.y) < K.minRng)) && (K.indirect || Math.hypot(t.x - s.x, t.y - s.y) < K.rng * (veh ? 0.7 : 0.5))) { if (s._pi < o.path.length) { o.path = []; s._pi = 0; s._halt = 0; } } // attack = close to effective range, then fight (mortar inside min range: just stop)
     else if (T.time - s._rp > 2.5 && T._pfb-- > 0) {
       s._rp = T.time + R() * 0.5;
       const see = spotted(t, s.side), x = see ? t.x : s.side === 'A' ? t.lx : t.lxE, y = see ? t.y : s.side === 'A' ? t.ly : t.lyE;
@@ -646,7 +652,8 @@ function airMove(T, s, dt) {
     if (!t || !alive(t)) { o.t = 'idle'; o.path = []; }
     else {
       const see = spotted(t, s.side), x = see ? t.x : s.side === 'A' ? t.lx : t.lxE, y = see ? t.y : s.side === 'A' ? t.ly : t.lyE, d = Math.hypot(x - v.x, y - v.y);
-      const want = (t._K.veh && !t._K.fly) || t.kind === 'mg' || t.kind === 'mortar' || t.kind === 'at', stand = (want && s.msl > 0 ? K.mslRng * 0.85 : K.rng * 0.8);
+      // missile runs hover ~310 px out: inside AT/IFV/MG reach (340 px), so escorts can fight back (0.85 = 440 px was out of every ground weapon's range)
+      const want = (t._K.veh && !t._K.fly) || t.kind === 'mg' || t.kind === 'mortar' || t.kind === 'at', stand = (want && s.msl > 0 ? K.mslRng * 0.6 : K.rng * 0.8);
       if (see && d < stand) { stop = 1; face = Math.atan2(y - v.y, x - v.x); } else { tx = x; ty = y; }
     }
   } else if (o.t !== 'idle' && o.t !== 'hold' && o.x != null) {
@@ -685,7 +692,8 @@ function airFire(T, s, dt) {
   const d = Math.hypot(t.x - v.x, t.y - v.y);
   const want = (t._K.veh && !t._K.fly) || ((t.kind === 'mg' || t.kind === 'mortar' || t.kind === 'at') && s.msl > 3);
   if (want && s.msl > 0 && v.mcd <= 0 && d < K.mslRng && !s.rr) {
-    v.mcd = 4 + R() * 1.5; s.msl--; launch(T, s, t); v.fire = 0.12;
+    v.mcd = 6.5 + R() * 2; s.msl--; // ~8 s between missiles: a tank gets time to pull back or call escorts before it is stripped
+    launch(T, s, t); v.fire = 0.12;
     if (!s.msl) { s.rr = 'go'; msg(T, `${s.name}: Winchester, returning to rearm`, s.side, v.x, v.y); }
     return;
   }

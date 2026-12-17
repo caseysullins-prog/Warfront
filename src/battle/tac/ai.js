@@ -46,6 +46,8 @@ function sense(T, A) {
 const knownNear = (A, p, r, f) => A.known.filter(m => (!f || f(m.k)) && dist(m, p) < r);
 const weightNear = (A, p, r) => knownNear(A, p, r).reduce((s, m) => s + m.w, 0);
 const isArmor = k => k === 'tank' || k === 'ifv', isAT = k => k === 'at' || k === 'tank', isFire = k => k === 'mg' || k === 'tank' || k === 'ifv';
+// ground targets this ground squad can hurt (its own fire still takes shots at aircraft in range; chasing them on foot is pointless)
+const hurts = s => k => !KIND[k].fly && (!KIND[k].veh || KIND[s.kind].at > 0);
 
 // best covered/elevated passable cell within rad of (x,y); vehicles look for tree/building edges (hull-down)
 function spot(T, x, y, rad, veh, avoid) {
@@ -88,7 +90,7 @@ function special(T, A, s, r) {
   if (s.state === 'pinned') return true;
   if (K.veh && s.veh.ct != null) { // critical: pull back out of the fight, keep shooting from the rear
     if (!r.crit) { r.crit = 1; const p = spot(T, s.x, s.y - A.fy * 260, 90, 1); r.cp = p; order(T, s, { t: 'fast', x: p.x, y: p.y }); r.gx = null; }
-    else if (dist(s, r.cp) < 40 || s.ord.t === 'idle') { const tg = knownNear(A, s, K.rng)[0]; tg ? engage(T, s, r, tg) : hold(T, s, r); }
+    else if (dist(s, r.cp) < 40 || s.ord.t === 'idle') { const tg = knownNear(A, s, K.rng, hurts(s))[0]; tg ? engage(T, s, r, tg) : hold(T, s, r); }
     return true;
   }
   if (s.kind === 'at' || (s.kind === 'tank' && !A.att)) { // tank hunting
@@ -96,7 +98,7 @@ function special(T, A, s, r) {
     if (tk) { if (dist(tk, s) < K.rng * 0.9) engage(T, s, r, tk); else { const d = dist(tk, s), p = spot(T, tk.x + (s.x - tk.x) / d * K.rng * 0.75, tk.y + (s.y - tk.y) / d * K.rng * 0.75, 80); go(T, s, r, p.x, p.y, 'sneak'); } return true; }
   }
   if (s.kind === 'mortar') {
-    const tg = A.known.filter(m => { const d = dist(m, s); return d < K.rng && d > K.minRng; }).sort((a, b) => weightNear(A, b, 90) - weightNear(A, a, 90))[0];
+    const tg = A.known.filter(m => { const d = dist(m, s); return d < K.rng && d > K.minRng && hurts(s)(m.k); }).sort((a, b) => weightNear(A, b, 90) - weightNear(A, a, 90))[0];
     if (tg) { engage(T, s, r, tg); return true; }
     if (A.att && A.main && dist(s, A.main) > K.rng * 0.8) { const p = spot(T, (s.x + A.main.x) / 2, A.main.y - A.fy * K.rng * 0.7, 60); go(T, s, r, p.x, p.y); return true; }
     hold(T, s, r); return true;
@@ -145,7 +147,7 @@ function defend(T, A) {
       else go(T, s, r, tgt.x + (Math.random() - 0.5) * 40, tgt.y + (Math.random() - 0.5) * 40, enemy > 8 ? 'move' : 'fast');
       continue;
     }
-    if (tgt && r.role === 'armor' && !knownNear(A, tgt, 380, isAT).length && T.time > 30) { const p = spot(T, tgt.x, tgt.y - A.fy * 200, 100, 1); const e = knownNear(A, s, KIND[s.kind].rng * 0.9)[0]; if (e && dist(s, p) < 120) engage(T, s, r, e); else go(T, s, r, p.x, p.y); continue; }
+    if (tgt && r.role === 'armor' && !knownNear(A, tgt, 380, isAT).length && T.time > 30) { const p = spot(T, tgt.x, tgt.y - A.fy * 200, 100, 1); const e = knownNear(A, s, KIND[s.kind].rng * 0.9, hurts(s))[0]; if (e && dist(s, p) < 120) engage(T, s, r, e); else go(T, s, r, p.x, p.y); continue; }
     if (r.role === 'counter') { const o = nearObj(T, s); r.role = 'guard'; r.obj = o.id; const p = spot(T, o.x, o.y + A.fy * 30, 60); r.hx = p.x; r.hy = p.y; r.sp = null; }
     // reserve rushes to a threatened flag, then back to its spot once it's quiet
     if (r.role === 'res' && hot && !C) { const p = spot(T, hot.x, hot.y - A.fy * 40, 60); if (dist(s, p) > 40) { go(T, s, r, p.x, p.y, dist(s, p) > 250 ? 'fast' : 'move'); continue; } }
@@ -153,7 +155,7 @@ function defend(T, A) {
     if (r.role === 'armor') {
       const at = knownNear(A, s, 300, k => k === 'at')[0];
       if (at && !gnd.some(q => !q.veh && dist(q, s) < 140)) { const p = spot(T, s.x - (at.x - s.x) * 0.5, s.y - (at.y - s.y) * 0.5, 80, 1); go(T, s, r, p.x, p.y, 'fast'); continue; }
-      const tg = knownNear(A, s, KIND[s.kind].rng)[0]; if (tg) { engage(T, s, r, tg); continue; }
+      const tg = knownNear(A, s, KIND[s.kind].rng, hurts(s))[0]; if (tg) { engage(T, s, r, tg); continue; }
     }
     // own flag being taken: its guards get onto it (a defender inside the ring stops the capture)
     const og = r.obj && T.obj.find(o => o.id === r.obj);
@@ -207,12 +209,12 @@ function attack(T, A) {
         r.wp = p;
       }
       if (r.role === 'armor' && threatsAT.length && r.wpAT !== 1) { r.wp = null; r.wpAT = 1; }
-      const tg = knownNear(A, s, K.rng * 0.95).sort((a, b) => (isArmor(b.k) ? 9 : b.w) - (isArmor(a.k) ? 9 : a.w))[0];
+      const tg = knownNear(A, s, K.rng * 0.95, hurts(s)).sort((a, b) => (isArmor(b.k) ? 9 : b.w) - (isArmor(a.k) ? 9 : a.w))[0];
       if (dist(s, p) > 45) { go(T, s, r, p.x, p.y, K.veh ? 'move' : 'sneak'); baseReady = baseReady && T.time - A.t0 > 25; }
       else if (tg) engage(T, s, r, tg); else hold(T, s, r);
       continue;
     }
-    if (r.role === 'fix') { const p = r.wp || (r.wp = spot(T, M.x + (Math.random() - 0.5) * 80, M.y - A.fy * 200, 90)); if (!bound(T, A, s, r, p, 'sneak')) { /* moving up */ } else { const tg = knownNear(A, s, K.rng)[0]; tg ? engage(T, s, r, tg) : (late ? go(T, s, r, M.x, M.y, 'move') : hold(T, s, r)); } continue; }
+    if (r.role === 'fix') { const p = r.wp || (r.wp = spot(T, M.x + (Math.random() - 0.5) * 80, M.y - A.fy * 200, 90)); if (!bound(T, A, s, r, p, 'sneak')) { /* moving up */ } else { const tg = knownNear(A, s, K.rng, hurts(s))[0]; tg ? engage(T, s, r, tg) : (late ? go(T, s, r, M.x, M.y, 'move') : hold(T, s, r)); } continue; }
     if (r.role === 'res') { const p = spot(T, M.x - A.flank * 30, M.y - A.fy * 330, 80); if (late || T.time - A.t0 > 200) { r.role = 'man'; r.lat = 80; } else go(T, s, r, p.x, p.y, 'move'); continue; }
     if (r.role === 'at') { const p = spot(T, M.x - A.flank * 40, M.y - A.fy * 260, 80); go(T, s, r, p.x, p.y, 'sneak'); continue; }
     // manoeuvre: covered waypoint on the flank, wait for the base of fire, smoke, then rush

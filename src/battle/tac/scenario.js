@@ -197,6 +197,7 @@ function plan(comp, foeTanks, cap0 = 8) { // ground squads: <= cap0 (8), and <= 
   if (comp.arty) L.push('mortar');
   if (inf >= 16) L.push('ifv');
   if (inf >= 22) L.push('sniper');
+  while (L.length > cap && L.filter(x => x === 'rifle').length > 3) L.splice(L.lastIndexOf('rifle'), 1); // big forces trade rifle squads for specialists first
   for (const k of ['sniper', 'ifv', 'mortar', 'rifle', 'tank']) while (L.length > cap && L.includes(k) && (k !== 'rifle' || L.filter(x => x === 'rifle').length > 2)) L.splice(L.lastIndexOf(k), 1);
   while (L.length < Math.max(4, cap)) L.splice(nr, 0, 'rifle'); // fill up to the force size the strength buys
   return L;
