@@ -195,7 +195,7 @@ function plan(comp, foeTanks, cap0 = 8) { // ground squads: <= cap0 (8), and <= 
   if (inf >= 6 || foeTanks) L.push('at');
   const nt = clamp(Math.round((comp.tank || 0) / 2), 0, 3); for (let k = 0; k < nt; k++) L.push('tank');
   if (comp.arty) L.push('mortar');
-  if (inf >= 16) L.push('ifv');
+  if (inf >= 16 && !comp.nv) L.push('ifv');
   if (inf >= 22) L.push('sniper');
   while (L.length > cap && L.filter(x => x === 'rifle').length > 3) L.splice(L.lastIndexOf('rifle'), 1); // big forces trade rifle squads for specialists first
   for (const k of ['sniper', 'ifv', 'mortar', 'rifle', 'tank']) while (L.length > cap && L.includes(k) && (k !== 'rifle' || L.filter(x => x === 'rifle').length > 2)) L.splice(L.lastIndexOf(k), 1);
@@ -281,6 +281,7 @@ export function makeBattle(o) {
   // enemy support scales with how much it outnumbers us, not just its size (so even fights get comparable artillery)
   const big = D >= A * 1.4, pc = o.comp || { inf: A, tank: A >= 12 ? A / 12 : 0 };
   const ec = o.ecomp || { inf: Math.max(6, D * 0.65), tank: D >= 10 ? D / 20 : 0, arty: D >= 15 && (big || R() < 0.35) ? (D >= A * 2 && D >= 40 ? 2 : 1) : 0, heli: D >= 30 && (big || R() < 0.4) ? Math.min(2, D / 40) : 0, drone: D >= 45 && (big || R() < 0.35) ? 1 : 0 };
+  if (o.eu) { ec.nv = !o.eu.tank; } if (o.eu) for (const k of ['tank', 'arty', 'heli', 'drone']) { if (!o.eu[k]) { ec.inf += (ec[k] || 0) * 2; ec[k] = 0; } else if (ec[k]) ec[k] *= o.eu.mix[k] || 1; } // enemy rank and plan
   // force size: up to 8 ground squads for big battles (fewer for skirmishes); the weaker side fields fewer, so a 2.5:1 edge plays like one
   const n8 = clamp(Math.round(4 + Math.max(A, D) / 10), 4, 8), sq = r => clamp(Math.round(n8 * Math.min(1, r) ** 0.8), 4, n8);
   const pa = o.mode === 'def' ? 0.8 : 1, pe = o.mode === 'def' ? 1 : 0.65, // the dug-in defender needs fewer squads to hold (the player's a few more)
@@ -296,6 +297,7 @@ export function makeBattle(o) {
   // tube artillery from strength (enemy one less, min 1); rocket artillery (HIMARS/Tornado-S) from comp.arty; jets only for big forces
   const sup = (st, cp, a0, n) => ({ arty: 0, smoke: 0, air: 0, rkt: 0, n: { arty: a0, smoke: 2, air: st >= 30 ? 1 : 0, rkt: Math.min(3, Math.round(cp.arty || 0)), ...n } });
   T.sup = { A: sup(A, pc, 1 + (A >= 20 ? 1 : 0)), E: sup(D, ec, Math.max(1, (D >= 20 ? 1 : 0) + (D > A * 1.5 ? 1 : 0)), D > A * 1.5 ? { smoke: 3 } : {}) };
+  if (o.eu) { const n = T.sup.E.n; if (!o.eu.arty) n.rkt = 0; if (!o.eu.air) n.air = 0; }
   T.limit = clamp(420 + (T.sq.length - 8) * 15, 420, 540);
   const z = T.dz.A; T.cam = { x: z.x + z.w / 2, y: z.y + z.h / 2, z: 1 };
   decorate();

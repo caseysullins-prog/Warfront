@@ -172,10 +172,48 @@ const PER = [
 export function stance(f) {
   const S = G.S, w = S.war || {}, foes = new Set(); if (S.t - aiOf(f).pv < 600) foes.add('A');
   for (const key in w) if (S.t - w[key] < 600) { const [x, y] = key.split('>'); if (+x === f) foes.add(y); else if (y === String(f)) foes.add(x); }
-  return PER[f].t + ' · ' + (foes.size ? 'at war with ' + [...foes].map(x => x === 'A' ? 'you' : 'the ' + MODE.fac[x].n).join(', ') : 'at peace');
+  return PER[f].t + ' · ' + RANKS[aRank(aiOf(f))] + ' · Plan: ' + planOf(f).t + ' · ' + (foes.size ? 'at war with ' + [...foes].map(x => x === 'A' ? 'you' : 'the ' + MODE.fac[x].n).join(', ') : 'at peace');
+}
+// ---- AI war plans: each AI side picks a strategy per game and rethinks it every few minutes. Plans only move the same budget around. ----
+// tr: peacetime share of income to troops, o: odds it needs, g: pause between offensives, n: appetite for neutral land, a: hostility to you,
+// w: appetite for sides already at war, br: research branch, ex: builds exports even while researching, mix: weights for its battle units
+const PLANS = {
+  blitz: { t: 'Blitz', i: 'massing armour for a fast offensive', tr: 0.72, o: 0.85, g: 0.8, n: 1, a: 1.15, w: 0, br: 'a', mix: { tank: 1.6, arty: 0.8, heli: 0.9, drone: 0.8 } },
+  fortress: { t: 'Fortress', i: 'digging in along its borders', tr: 0.66, o: 1.3, g: 1.3, n: 0.8, a: 0.9, w: 0, br: 'f', mix: { arty: 1.6, heli: 0.8, drone: 0.8 } },
+  economist: { t: 'Economist', i: 'building up industry and research', tr: 0.45, o: 1.2, g: 1.25, n: 1.2, a: 0.85, w: 0, br: 'e', ex: 1, mix: {} },
+  air: { t: 'Air power', i: 'building an air war of helicopters and drones', tr: 0.6, o: 1, g: 1, n: 1, a: 1, w: 0, br: 'r', mix: { tank: 0.7, heli: 1.8, drone: 1.8 } },
+  vulture: { t: 'Opportunist', i: 'waiting to strike whoever is weakest', tr: 0.6, o: 0.95, g: 1, n: 1, a: 1, w: 0.6, br: '', mix: {} },
+};
+// how likely each side is to pick each plan (World Conquest faction index; campaigns use 0 = Iron Pact, 1 = Atlantic Coalition as the enemy)
+const PW = [{ blitz: 3, fortress: 1, economist: 1, air: 1, vulture: 1 }, { air: 3, vulture: 2, blitz: 1, economist: 1, fortress: 1 },
+  { fortress: 2, economist: 2, air: 1, blitz: 1, vulture: 1 }, { economist: 2, blitz: 2, air: 2, fortress: 1, vulture: 1 },
+  { air: 3, vulture: 3, blitz: 1, economist: 1, fortress: 1 }, { fortress: 3, economist: 2, air: 1, blitz: 1, vulture: 1 },
+  { blitz: 2, vulture: 2, fortress: 1, economist: 1, air: 1 }];
+const pickW = w => { let x = Math.random() * Object.values(w).reduce((a, b) => a + b, 0); for (const k in w) if ((x -= w[k]) < 0) return k; return Object.keys(w)[0]; };
+const eSide = f => (MODE.fac ? f : 0) | 0, ownN = f => Object.values(G.S.r).filter(r => r.o === 'E' && (!MODE.fac || (r.fc | 0) === f)).length;
+export const planOf = f => { const a = aiOf(eSide(f)); if (!PLANS[a.pl]) { a.pl = pickW(PW[MODE.fac ? f | 0 : MODE.id === 'pact' ? 1 : 0] || PW[0]); a.pt = G.S.t; a.rn = ownN(f); } return PLANS[a.pl]; };
+// Every few minutes each AI side reviews its plan: losing land -> dig in; a long build-up -> cash it in; otherwise sometimes change course.
+function rethink(f) {
+  const a = aiOf(eSide(f)), was = planOf(f), n = ownN(f), lost = (a.rn || n) - n, age = G.S.t - (a.pt || 0); let to = null;
+  if (!n) return;
+  if (lost >= 2 && a.pl !== 'fortress') to = 'fortress';
+  else if (a.pl === 'economist' && age > 900) to = Math.random() < 0.5 ? 'blitz' : 'air';
+  else if (a.pl === 'fortress' && lost <= 0 && age > 600) to = Math.random() < 0.5 ? 'blitz' : 'vulture';
+  else if (Math.random() < 0.2) to = pickW(PW[MODE.fac ? f | 0 : MODE.id === 'pact' ? 1 : 0] || PW[0]);
+  a.rn = n; if (!to || to === a.pl) return;
+  a.pl = to; a.pt = G.S.t;
+  const near = !MODE.fac || Object.keys(G.S.r).some(k => G.S.r[k].o === 'E' && (G.S.r[k].fc | 0) === f && NB[k].some(x => G.S.r[x].o === 'A'));
+  if (near) log(`Intel: ${who(f).replace(/^The/, 'the')} is ${PLANS[to].i} (${was.t} \u2192 ${PLANS[to].t})`, 1);
+}
+// The AI's rank unlocks its units like yours: tanks at the motor pool's rank, rocket artillery, helicopters, drones, then air strikes and raids.
+export const eRank = f => aRank(aiOf(eSide(f)));
+export function eForce(f) {
+  const rk = eRank(f), pl = planOf(f);
+  return { rk, tank: rk >= BL.motor.r, arty: rk >= BL.arty.r, heli: rk >= BL.air.r, drone: rk >= BL.drone.r, air: rk >= ABL.air.r, mix: pl.mix, plan: pl.t };
 }
 function eOff(f) {
-  const L = MODE.fac ? leader() : null, S = G.S, P = MODE.fac ? PER[f] || P0 : P0, a = MODE.fac && aiOf(f), want = Math.min(4, 1 + Math.floor(S.t / T.offT)), mine = x => x.side === 'E' && (x.fc | 0) === f;
+  const L = MODE.fac ? leader() : null, S = G.S, pl = planOf(f), P0f = MODE.fac ? PER[f] || P0 : P0,
+    P = { ...P0f, o: P0f.o * pl.o, g: P0f.g * pl.g, n: P0f.n * pl.n, a: P0f.a * pl.a, w: P0f.w + pl.w }, a = MODE.fac && aiOf(f), want = Math.min(4, 1 + Math.floor(S.t / T.offT)), mine = x => x.side === 'E' && (x.fc | 0) === f;
   if (G.B.filter(mine).length + G.moves.filter(m => mine(m) && m.kind === 'convoy').length >= want) return;
   const eg = typeof S.eg === 'object' ? S.eg : (S.eg = {});
   if (MODE.eGap && S.t < (eg[f] || 0)) return; // slow campaigns: minimum seconds between a faction's offensives
@@ -224,11 +262,12 @@ function eReinforce() {
   }
 }
 function eRaid() {
+  if (!eForce(0).air && !MODE.fac) return; // no air force yet
   const S = G.S, t = [], b = !MODE.fac && G.B.find(b => b.side === 'A' && b.comp && S.r[b.to].o === 'E');
   if (b) { send('E', 'bomber', b.to, b.to, ZERO(), { pw: 0 }); toast('Bombers inbound: your assault on ' + nm(b.to)); return; } // campaign: it bombs your spearhead
   for (const k in S.r) if (S.r[k].o === 'A' && S.r[k].p > 4) { const src = NB[k].find(n => S.r[n].o === 'E') || NB[k].flatMap(n => NB[n]).find(n => S.r[n].o === 'E'); if (src) t.push([k, src]); }
   if (!t.length) return;
-  const [k, src] = t[Math.floor(Math.random() * t.length)];
+  const [k, src] = t[Math.floor(Math.random() * t.length)]; if (MODE.fac && !eForce(G.S.r[src].fc).air) return; // that rival has no air force yet
   send('E', 'bomber', src, k, ZERO(), { pw: 0, fc: G.S.r[src].fc }); toast('Bombers inbound: ' + nm(k));
 }
 // Allied AI: small local counterattacks at favorable odds, so the front moves both ways.
@@ -278,7 +317,7 @@ export const aiOf = f => (G.S.ai[f | 0] = G.S.ai[f | 0] || { f: 0, xp: 0, tk: {}
 export const aRank = a => { let i = 0; while (i < 9 && a.xp >= RXP[i + 1]) i++; return i; };
 function aiNext(a, f) {
   const rk = aRank(a); if (!techWhy('doc', a.tk, rk)) return 'doc';
-  const br = [...new Set([PB[f], 'e', 'a', 'f', 'r'])];
+  const br = [...new Set([planOf(f).br || PB[f], PB[f], 'e', 'a', 'f', 'r'])];
   for (let t = 0; t < 4; t++) for (const b of br) if (!techWhy(b + t, a.tk, rk)) return b + t;
 }
 // Unrest: thinly held conquests outside the owner's home continent can revolt to neutral in their first 5 minutes.
@@ -306,11 +345,12 @@ function aiEcon(dt) {
     const hit = x => S.r[x.to].o === 'E' && (S.r[x.to].fc | 0) === f && (x.fc | 0) !== f; // under attack, or a column on its way
     const att = G.B.some(hit) || G.moves.some(x => x.kind === 'convoy' && hit(x)), threat = att || fr.some(k => press(k) > 1.5) || S.t - a.gt < 90; // attacked, outnumbered, or just lost land
     // Split income like a player would: mostly troops under threat, otherwise invest in the economy and research.
-    const tr = threat ? 0.9 : 0.6; a.f += got * (1 - tr); let buy = got * tr;
+    const pl = planOf(f), tr = threat ? 0.9 : pl.tr; a.f += got * (1 - tr); let buy = got * tr;
     if (G.B.some(hit) && a.f > 0) { buy += a.f * 0.5; a.f *= 0.5; } // dip into savings only while actually under attack
     const nx = aiNext(a, f), keepF = Math.max(nx ? tcost(nx, a.tk) : 0, 1000 * m) * 1.5; if (a.f > keepF) { const x = (a.f - keepF) * 0.25; buy += x; a.f -= x; } // no idle war chest beyond the next purchase
-    if (!a.rs && aiNext(a, f)) { const id = aiNext(a, f), c = tcost(id, a.tk); if (a.f >= c) { a.f -= c; a.rs = { id, t: tdur(id, under('E', f)) }; } }
-    else {
+    const rsch = !a.rs && aiNext(a, f);
+    if (rsch) { const id = aiNext(a, f), c = tcost(id, a.tk); if (a.f >= c) { a.f -= c; a.rs = { id, t: tdur(id, under('E', f)) }; } }
+    if (!rsch || pl.ex) {
       const k = mine.filter(k => (S.r[k].ex || 0) < 3 && !busy(k)).sort((x, y) => fr.includes(x) - fr.includes(y) || EXT[EXP[y]][1] - EXT[EXP[x]][1])[0];
       const c = k && exCost(k, a.tk); if (k && a.f >= c) { a.f -= c; S.r[k].ex = (S.r[k].ex || 0) + 1; }
     }
@@ -352,6 +392,8 @@ export function tick(dt) {
   if (G.paused || G.hold || G.over || G.away || G.S.pick) return;
   const S = G.S; S.t += dt; S.f += inc() * dt; S.sup = Math.max(0, S.sup - dt); gain(dt * 0.25 * (1 + under('A'))); // XP for holding the line, like the AI
   for (const a in S.cd) S.cd[a] = Math.max(0, S.cd[a] - dt);
+  if (!MODE.fac) aiOf(0).xp += dt * 0.5; // the campaign enemy ranks up over the war, like you
+  if ((S.npl = (S.npl ?? 240) - dt) <= 0) { S.npl = 240; for (let f = 0; f < (MODE.fac ? MODE.fac.length : 1); f++) if (!MODE.fac || f !== S.fac) rethink(f); }
   // ramps with time, plus a last-stand boost when the Pact is down to its last regions
   const ramp = (1 + S.t / T.eRamp) * (1 + 0.3 * Math.max(0, 5 - cnt('E')));
 
