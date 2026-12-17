@@ -92,7 +92,7 @@ function panel() {
         if (src) { const sp = Math.round(S.r[src].p * 0.7), kp = Math.round(S.r[src].p - sp); h += `<div class="row"><button class="btn sm ${G.useSrc ? 'gold' : ''}" data-a="src">${G.useSrc ? 'Bringing' : 'Also bring'} troops from ${nm(src)}<small>${G.useSrc ? `+${sp} strength · ${kp} stay in ${nm(src)} · tap to undo` : `+${sp} strength · leaves ${kp} to hold ${nm(src)}`}</small></button></div>`; }
         const ev = Math.round(r.p * Math.sqrt(defb(sel)) * 1.1), pct = fp + ev ? Math.round(fp / (fp + ev) * 100) : 50, verdict = !fp ? 'Pick troops to see the odds' : o >= 75 ? 'Decisive victory' : o >= 55 ? 'Likely victory' : o >= 40 ? 'Close fight' : o >= 20 ? 'Likely defeat' : 'Crushing defeat';
         h += `<div class="bop" aria-label="Balance of power"><div class="bb"><i style="width:${pct}%"></i><u></u></div><div class="lb"><span><b>${Math.round(fp)}</b> you</span><span class="${o >= 60 ? 'g' : o >= 35 ? 'y' : 'r'}">${verdict}${fp ? ' · ' + o + '%' : ''}</span><span>them <b>${ev}</b></span></div></div>
-        <div class="row two atk"><button class="btn ${fp && o < 35 ? 'risk' : 'hot'}" data-a="auto" ${fp ? '' : 'disabled'}>${bt ? 'Send to the fight' : fp && o < 35 ? 'Attack anyway' : 'Auto-resolve'}${fp ? `<small>${o}% to win</small>` : ''}</button><button class="btn gold" data-a="lead" ${fp && !bt ? '' : 'disabled'}>Command the assault</button></div><button class="btn blk" data-a="qlead" ${fp && !bt ? '' : 'disabled'}>Quick battle</button>`;
+        <div class="row two atk"><button class="btn ${fp && o < 35 ? 'risk' : 'hot'}" data-a="auto" ${fp ? '' : 'disabled'}>${bt ? 'Send to the fight' : fp && o < 35 ? 'Attack anyway' : 'Auto-resolve'}${fp ? `<small>${o}% to win</small>` : ''}</button><button class="btn gold" data-a="lead" ${fp && !bt ? '' : 'disabled'}>Command the assault${bt ? '<small>Battle under way here</small>' : ''}</button></div><button class="btn blk" data-a="qlead" ${fp && !bt ? '' : 'disabled'}>Quick battle</button>`;
       } else h += `<p class="mute">Not bordering your territory, so no ground assault yet. ${cap(via(sel))} first, or drop paratroopers.</p>`;
     } else h += `<p class="mute">Deep behind enemy lines: ${via(sel)} first, or soften it up with missiles or bombers.</p>`;
     h += `<p class="lab">Support</p><div class="abl">${Object.keys(ABL).filter(t => t !== 'para' || hp <= 2).map(t => { const a = ABL[t], w = abilityWhy(t, sel), why = w === 'Needs ' + RANKS[a.r] ? rkLock(a.r, a.c) : w; return `<button class="btn sm ${t === 'para' ? 'sup2' : ''}" data-a="ab" data-t="${t}" ${why ? 'disabled' : ''}><span>${a.n}<em>$${fm(a.c)}</em></span><small>${why || a.d}</small></button>`; }).join('')}</div>`;
@@ -180,7 +180,7 @@ function promoted(r) {
     ...UK.filter(u => BL[U[u].b].r === r).map(u => 'Unit: ' + U[u].n),
     ...Object.keys(ABL).filter(k => ABL[k].r === r).map(k => 'Ability: ' + ABL[k].n + ' (' + ABL[k].d.toLowerCase() + ')'),
     ...(r <= 3 ? ['Research: row ' + (r + 1) + ' of the tech tree'] : r === 5 ? ['Research: your faction doctrine'] : []),
-    'Buildings can now be upgraded to level ' + Math.min(6, r + 1), 'All units +5% strength'];
+    'Your buildings can go one level higher (up to 6)', 'All units +5% strength'];
   modal(`<span class="ins">${AB[r]}</span><h2>Promoted</h2><p>You are now ${RANKS[r]}. Unlocked:</p><ul>${un.map(x => `<li>${x}</li>`).join('')}</ul>`, [['Carry on', null, 'gold']], 1);
 }
 
@@ -213,7 +213,9 @@ export function initUI() {
     modal(`<h2>Victory</h2><p>${MODE.all ? 'Every region on the map flies your flag.' : nm(CAPITAL) + ' has fallen and the ' + MODE.e + ' is broken.'} You won the war as ${RANKS[rank()]}.</p>`,
       [['Keep playing', null, 'gold'], ['New campaign', () => { reset(); }, 'dgr']]);
   });
-  if (G.S.r[HQ].o !== 'A') { G.over = true; lost(); }
+  // a saved war that is already lost shows the end screen (not while a World Conquest faction is being picked); another campaign hides it
+  const endChk = () => { if (!G.S.pick && G.S.r[HQ].o !== 'A') { G.over = true; lost(); } else $('#end').hidden = true; };
+  endChk(); on('change', endChk);
   $('#panel').addEventListener('click', e => {
     const t = e.target.closest('[data-a]'), sel = G.sel; if (!t || t.disabled || !sel) return;
     const a = t.dataset.a, u = t.dataset.u, f = G.force;

@@ -3,7 +3,7 @@
 import { art } from './unitart.js';
 import { G, U, UK, MODES, MODE, RXP, setMode } from '../core/state.js';
 import { reset, log } from '../core/sim.js';
-import { emit } from '../core/bus.js';
+import { emit, on } from '../core/bus.js';
 import { openMenu } from './menu.js';
 
 const BLUE = '#4a90e2', RED = '#e0513b';
@@ -97,13 +97,14 @@ function render() {
 <h2>Select campaign</h2><div class="mm-camps">${camps}</div>
 <div class="mm-act"><button class="btn" id="tgo">${i ? 'Continue' : 'Start'} <span style="opacity:.75;font-size:15px">· ${m.n.replace('Operation ', '')}</span></button>
 <div class="two"><button class="btn${confirmNew ? ' warn' : ''}" data-a="new">${confirmNew ? 'Tap to confirm' : 'New campaign'}</button><button class="btn" data-a="load">Load game</button><button class="btn" data-a="how" aria-expanded="${how}">How to play</button></div>
-${how ? `<div class="mm-how"><ol><li><b>Tap a region</b> to reinforce it, secure neutral countries, or attack across the front line.</li><li><b>Recruit and build</b> in the Army and Base tabs. Every region you hold pays income and earns promotions.</li><li><b>Lead battles yourself</b> and push for the enemy capital: ${m.id === 'pact' ? 'capture the US East Coast' : 'capture Moscow'} to win.</li></ol></div>` : ''}</div>
+${how ? `<div class="mm-how"><ol><li><b>Tap a region</b> to reinforce it, secure neutral countries, or attack across the front line.</li><li><b>Recruit and build</b> in the Army and Base tabs. Every region you hold pays income and earns promotions.</li><li><b>Lead battles yourself</b> and ${m.all ? 'outgrow six rival factions: hold every region on the map to win' : 'push for the enemy capital: ' + (m.id === 'pact' ? 'capture the US East Coast' : 'capture Moscow') + ' to win'}.</li></ol></div>` : ''}</div>
 <h2>Unit showcase</h2><div class="mm-units">${units}</div>
 <p class="mm-ft">Prototype. All factions and units are fictionalized. USA is always blue, the Iron Pact always red.</p></div>`;
   radar();
 }
 
 const go = () => { title.hidden = true; G.paused = false; };
+on('title', () => { sel = MODE.id; confirmNew = 0; title.hidden = false; G.paused = true; render(); }); // pause menu -> Main menu
 title.addEventListener('click', e => {
   const c = e.target.closest('[data-m]'), b = e.target.closest('[data-a],#tgo');
   if (c) { if (c.dataset.m !== sel) { sel = c.dataset.m; if (!setMode(sel)) log(MODE.intro, 1); emit('change'); confirmNew = 0; render(); } return; }

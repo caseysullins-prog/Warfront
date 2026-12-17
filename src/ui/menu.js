@@ -22,7 +22,7 @@ function render() {
       <button class="btn sm" data-a="save" data-n="${n}">${s ? 'Overwrite' : 'Save'}</button>${s ? `<button class="btn sm gold" data-a="load" data-n="${n}">Load</button>` : ''}</div>`;
   }).join('');
   menu.innerHTML = `<div class="dlg"><h2>Paused</h2><p class="sub">${msg || 'The war is on hold. Your game also autosaves.'}</p>${slots}
-    <div class="stack"><button class="btn gold" data-a="resume">Resume</button><button class="btn dgr" data-a="new">${confirmNew ? 'Tap again to start over' : 'New campaign'}</button></div></div>`;
+    <div class="stack"><button class="btn gold" data-a="resume">Resume</button><button class="btn" data-a="main">Main menu</button><button class="btn dgr" data-a="new">${confirmNew ? 'Tap again to start over' : 'New campaign'}</button></div></div>`;
 }
 export function openMenu(m = '') { msg = m; confirmNew = 0; G.hold = true; save(); render(); menu.hidden = false; tag.hidden = true; }
 function closeMenu(keepPaused) { menu.hidden = true; G.hold = !!keepPaused; tag.hidden = !G.hold; }
@@ -30,6 +30,7 @@ pb.onclick = () => openMenu();
 menu.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, n = +b.dataset.n;
   if (a === 'resume') closeMenu(false);
+  else if (a === 'main') { closeMenu(false); emit('title'); } // switch campaign without reloading
   else if (a === 'save') { msg = saveSlot(n) ? `Saved to slot ${n}.` : 'Could not save: storage is blocked in this browser.'; render(); }
   else if (a === 'load') { if (loadSlot(n)) { emit('change'); $('#end') && ($('#end').hidden = true); closeMenu(false); emit('toast', `Loaded slot ${n}`); } else { msg = 'That save could not be read.'; render(); } }
   else if (a === 'new') { if (confirmNew) { reset(); closeMenu(false); } else { confirmNew = 1; render(); setTimeout(() => { if (confirmNew) { confirmNew = 0; if (!menu.hidden) render(); } }, 3000); } }
