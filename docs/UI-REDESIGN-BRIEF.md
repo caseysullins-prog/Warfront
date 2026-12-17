@@ -1,6 +1,6 @@
 # Warfront: UI and graphics redesign brief
 
-Repo: github.com/caseysullins-prog/warfront (branch `master`). Read this whole file before proposing anything.
+Repo: github.com/caseysullins-prog/Warfront (branch `master`). **First read `docs/GAME-FLOW.md` and look at `docs/screens/`** (how the game plays and what every screen looks like today), then read this whole file before proposing anything.
 
 ## Goal
 Make Warfront look and feel dramatically better ("100x cooler") while staying on theme: a gritty, modern military command game on a phone. Think premium mobile strategy (polished HUDs, tactile buttons, satisfying feedback), not a web page.
