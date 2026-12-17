@@ -2,6 +2,7 @@
 // animated front lines, strength badges, names by zoom. Effects modules add layers via addLayer().
 import { G, WORLD, RG, ED, SEA_SET, HQ, CAPITAL, MODE, busy } from '../core/state.js';
 import { emit } from '../core/bus.js';
+import { TR, FAC_RAMP, loadTerrain, syncTerrain } from './terrain.js';
 
 const W = WORLD.w, H = WORLD.h;
 export const COL = { A: '#2a63a4', E: '#9e3125', N: '#66634c' };
@@ -11,6 +12,10 @@ export const BADGE = { A: '#4a90e2', E: '#e0513b', N: '#8d8a70' };
 let palFor = '';
 // Region colour: World Conquest factions each have their own colour (fill d, selected h, badge c).
 const colOf = (tab, k) => { const r = G.S.r[k]; return r.o === 'E' && MODE.fac ? MODE.fac[r.fc | 0][tab === BADGE ? 'c' : tab === COL_HI ? 'h' : 'd'] : tab[r.o]; };
+// Terrain ramp per region: the faction's colours whichever side the player is (as syncPalette).
+const rampOf = k => { const r = G.S.r[k]; if (r.o === 'N') return 'N';
+  if (MODE.fac) return FAC_RAMP[(r.o === 'A' ? G.S.fac : r.fc) | 0] || 'A';
+  return (r.o === 'A') === (MODE.id === 'pact') ? 'E' : 'A'; };
 function syncPalette() {
   const me = MODE.me, key = MODE.id + (me ? me.n : ''); if (palFor === key) return; palFor = key; const s = MODE.id === 'pact';
   [[COL, '#2a63a4', '#9e3125', 'd'], [COL_HI, '#3d82cc', '#c64231', 'h'], [BADGE, '#4a90e2', '#e0513b', 'c']].forEach(([o, b, r, f]) => { o.A = me ? me[f] : s ? r : b; o.E = s ? b : r; });
@@ -190,11 +195,11 @@ function frame(now) {
   const V = { z, dpr, t, dt, cw, ch, cam, toScreen,
     world: () => cx.setTransform(dpr * z, 0, 0, dpr * z, -cam.x * z * dpr, -cam.y * z * dpr),
     screen: () => cx.setTransform(dpr, 0, 0, dpr, 0, 0) };
-  if (!OCEAN) buildArt();
+  if (TR.ready) { if (OCEAN) OCEAN = LANDFX = null; syncTerrain(rampOf); } else if (!OCEAN) buildArt();
   V.screen();
   cx.fillStyle = '#040b12'; cx.fillRect(0, 0, cw, ch);
   V.world();
-  cx.drawImage(OCEAN, 0, 0, W, H);
+  cx.drawImage(TR.ready ? TR.water : OCEAN, 0, 0, W, H);
   // graticule
   cx.strokeStyle = 'rgba(140,205,230,.075)'; cx.lineWidth = 1 / z; cx.beginPath();
   for (let x = 0; x <= W; x += W / 24) { cx.moveTo(x, 0); cx.lineTo(x, H); }
@@ -202,15 +207,23 @@ function frame(now) {
   cx.stroke();
   cx.lineJoin = 'round';
   // coast highlight (only the seaward half survives the fills)
+  const pulse = 0.5 + 0.5 * Math.sin(t * 5), sel = G.sel && PATH[G.sel] ? G.sel : null;
+  if (TR.ready) { // relief terrain; the selected region is lifted with a drop shadow and a light tint
+    cx.drawImage(TR.land, 0, 0, W, H);
+    if (sel) {
+      cx.save(); cx.shadowColor = 'rgba(0,0,0,.75)'; cx.shadowBlur = 14 * dpr; cx.shadowOffsetY = 4 * dpr; cx.fillStyle = '#000'; cx.fill(PATH[sel], 'evenodd'); cx.restore();
+      cx.save(); cx.clip(PATH[sel], 'evenodd'); cx.drawImage(TR.land, 0, 0, W, H); cx.fillStyle = 'rgba(255,255,255,.14)'; cx.fill(PATH[sel], 'evenodd'); cx.restore();
+    }
+  } else {
   cx.strokeStyle = 'rgba(160,225,240,.6)'; cx.lineWidth = 3.6 / z; cx.stroke(LAND);
   // regions
-  const pulse = 0.5 + 0.5 * Math.sin(t * 5), sel = G.sel && PATH[G.sel] ? G.sel : null;
   for (const k in PATH) { if (k === sel) continue; cx.fillStyle = colOf(COL, k); cx.fill(PATH[k], 'evenodd'); }
   if (sel) { // lifted: drop shadow onto the neighbours
     cx.save(); cx.shadowColor = 'rgba(0,0,0,.7)'; cx.shadowBlur = 14 * dpr; cx.shadowOffsetY = 4 * dpr;
     cx.fillStyle = colOf(COL_HI, sel); cx.fill(PATH[sel], 'evenodd'); cx.restore();
   }
   cx.drawImage(LANDFX, 0, 0, W, H);
+  }
   for (const k in PATH) if (busy(k)) { cx.fillStyle = `rgba(240,196,25,${0.08 + 0.14 * pulse})`; cx.fill(PATH[k], 'evenodd'); }
   cx.strokeStyle = 'rgba(6,10,10,.34)'; cx.lineWidth = 0.6 / z; cx.stroke(LINES);
   cx.strokeStyle = 'rgba(5,9,11,.88)'; cx.lineWidth = 1.15 / z; cx.stroke(LAND);
@@ -304,5 +317,5 @@ function flagMark(x, y, c) { // enemy capital flag
 export function initMap(canvas) {
   cv = canvas; wrap = canvas.parentElement; cx = cv.getContext('2d');
   resize(); new ResizeObserver(resize).observe(wrap);
-  input(); requestAnimationFrame(frame);
+  input(); requestAnimationFrame(frame); loadTerrain(WORLD, PATH);
 }
