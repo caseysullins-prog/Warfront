@@ -3,6 +3,7 @@
 // No per-frame shadowBlur, everything outside the view is culled. Camera: screen = (world - T.cam) * T.cam.z.
 import { CS, TR, KIND, SUPPORT, rnd, terr } from './model.js';
 import { MODE } from '../../core/state.js';
+import { vehArt, manArt as manImg, heliArt as heliImg, droneArt } from './art.js';
 import { rrect, poly, disc, oval, lgrad, rgrad, teamCol } from '../kit.js';
 
 const TAU = Math.PI * 2, SS = 6, MK = 1.6, VK = 1.25; // MK/VK: man / vehicle draw scale // sprite pixels per world unit
@@ -583,7 +584,9 @@ function man(T, s, m, i, prone) {
   const pr = prone || (r.still > 20 && COVER.has(terr(T, m.x, m.y))), pose = pr ? 'prone' : m.fire > 0 || (r.still > 20 && s.tgt != null) ? 'kn' : 'ok';
   const walk = pose === 'ok' && mv > 0.01, lift = pr ? 0.3 : 1 + (walk ? Math.abs(Math.sin(r.ph * Math.PI)) * 0.5 : 0);
   r.pr = pr;
-  put(manSpr(s.side, pose, wpOf(s, i), walk ? Math.floor(r.ph) & 1 : 0), m.x, m.y - lift, m.a, MK);
+  const im = manImg(armyOf(s.side), wpOf(s, i), pr);
+  if (im) { const q = m.a + TAU / 4 + (walk ? Math.sin(r.ph * Math.PI) * 0.07 : 0); put(tint(im, 'S' + im.src, SHC), m.x + SUN[0] * 1.2, m.y + SUN[1] * 1.2, q, MK, 0.3); put(im, m.x, m.y - lift, q, MK); }
+  else put(manSpr(s.side, pose, wpOf(s, i), walk ? Math.floor(r.ph) & 1 : 0), m.x, m.y - lift, m.a, MK);
   if (m.fire > 0) { const d = (pr ? 9 : wpOf(s, i) === 'mo' ? 7 : 8) * MK, fx = m.x + Math.cos(m.a) * d, fy = m.y - lift + Math.sin(m.a) * d, k = s.kind === 'mg' && i === 0 ? 1.3 : 0.8; flash(fx, fy, (3 + m.fire * 3) * k, m.a); }
 }
 function body(T, s, m) {
@@ -597,6 +600,14 @@ function vehicle(T, s) {
   const v = s.veh, ifv = s.kind === 'ifv' ? 1 : 0, ta = v.ta ?? v.a, md = MODEL(s.side, ifv), f = pal(s.side);
   let r = mem.get(v); if (!r) mem.set(v, r = { px: v.x, py: v.y, d: 0, ld: 0 });
   r.d += Math.hypot(v.x - r.px, v.y - r.py); r.px = v.x; r.py = v.y; if (r.d - r.ld > 3.2) { r.ld = r.d; trackMark(v.x, v.y, v.a, ifv); }
+  const A = vehArt(f.a, ifv);
+  if (A) { // faction art: hull, turret and gun pieces (north-facing), turret and recoiling gun turn on the shared pivot
+    const ha = v.a + TAU / 4, tq = ta + TAU / 4, c = Math.cos(ha) * VK, n = Math.sin(ha) * VK, px = v.x - (A.ox * c - A.oy * n), py = v.y - (A.ox * n + A.oy * c);
+    const rec = (v.fire || 0) * (ifv ? 0.8 : 3) * VK, gx = px - Math.cos(ta) * rec, gy = py - Math.sin(ta) * rec;
+    put(tint(A.h, 'S' + A.h.src, SHC), px + SUN[0] * 3, py + SUN[1] * 3, ha, VK, 0.36); put(tint(A.t, 'S' + A.t.src, SHC), px + SUN[0] * 5.5, py + SUN[1] * 5.5, tq, VK, 0.3);
+    put(A.h, px, py - 1, ha, VK); put(A.g, gx, gy - 2, tq, VK); put(A.t, px, py - 2, tq, VK);
+    if (v.fire > 0) flash(px + Math.cos(ta) * A.mz * VK, py - 2 + Math.sin(ta) * A.mz * VK, (ifv ? 5 : 12) * (0.5 + v.fire), ta);
+  } else {
   const hs = hullSpr(s.side, ifv, Math.floor(r.d * 1.5) % 3), ts = turSpr(s.side, ifv), gs = gunSpr(s.side, ifv);
   const off = TOFF[md] * VK, tx0 = v.x + Math.cos(v.a) * off, ty0 = v.y + Math.sin(v.a) * off, rec = (v.fire || 0) * (ifv ? 0.8 : 3), gx = tx0 - Math.cos(ta) * rec * VK, gy = ty0 - Math.sin(ta) * rec * VK;
   put(tint(hullSpr(s.side, ifv), 'S' + f.k + md, SHC), v.x + SUN[0] * 3, v.y + SUN[1] * 3, v.a, VK, 0.36);
@@ -604,6 +615,7 @@ function vehicle(T, s) {
   put(hs, v.x, v.y - 1, v.a, VK); put(gs, gx, gy - 2, ta, VK); put(ts, tx0, ty0 - 2, ta, VK);
   const bl = GUN[md][1] + 1.5;
   if (v.fire > 0) flash(tx0 + Math.cos(ta) * bl * VK, ty0 - 2 + Math.sin(ta) * bl * VK, (ifv ? 5 : 12) * (0.5 + v.fire), ta);
+  }
   const mx = KIND[s.kind]?.hp || 3;
   if (v.hp < mx) { wt(); const bk = BSMK(), n = v.hp < mx / 2 ? 4 : 2; for (let i = 0; i < n; i++) { const p = (rt * 0.45 + i / n) % 1, rr = 4 + p * 12; cx.globalAlpha = (1 - p) * 0.6 * Math.min(1, p * 5); cx.drawImage(bk, v.x - 4 - rr + p * 14, v.y - 3 - rr - p * 30, rr * 2, rr * 2); } cx.globalAlpha = 1; }
 }
@@ -655,8 +667,11 @@ function rotor(x, y, a, k, ra, ka, al = 1) {
 function drawHeli(T, s, z) {
   const v = s.veh, K = KIND.heli, landed = s.rr === 'arm', alt = landed ? 1.5 : K.alt + Math.sin(rt * 1.7 + s.id) * 1.2, a = v.a, sk = 1.25, f = pal(s.side), ka = f.a === 'ru', hs = heliSpr(s.side);
   const sx = v.x + SUN[0] * alt * 1.7, sy = v.y + SUN[1] * alt * 1.7, y = v.y - alt * 0.3, ra = rt * (landed ? 6 : 34) + s.id;
-  put(tint(hs, 'SH' + f.k, SHC), sx, sy, a, sk, 0.3); wt(); disc(cx, sx + Math.cos(a) * 2.5, sy + Math.sin(a) * 2.5, 19); cx.fillStyle = 'rgba(18,26,42,.1)'; cx.fill();
-  put(hs, v.x, y, a, sk); rotor(v.x, y, a, sk, ra, ka);
+  const H = heliImg(f.a), q = a + TAU / 4, hb = H ? (H.hub - 2) * sk : 0;
+  if (H) put(tint(H.i, 'S' + H.i.src, SHC), sx, sy, q, sk, 0.3); else put(tint(hs, 'SH' + f.k, SHC), sx, sy, a, sk, 0.3);
+  wt(); disc(cx, sx + Math.cos(a) * 2.5, sy + Math.sin(a) * 2.5, 19); cx.fillStyle = 'rgba(18,26,42,.1)'; cx.fill();
+  if (H) put(H.i, v.x, y, q, sk); else put(hs, v.x, y, a, sk);
+  rotor(v.x + Math.cos(a) * hb, y + Math.sin(a) * hb, a, sk, ra, ka);
   wt(); if (v.fire > 0) flash(v.x + Math.cos(a) * 16 * sk, y + Math.sin(a) * 16 * sk, 5 * (0.6 + v.fire * 3), a);
 }
 function drawDrone(T, s, z) {
@@ -667,10 +682,12 @@ function drawDrone(T, s, z) {
     cx.strokeStyle = 'rgba(140,220,255,.18)'; cx.lineWidth = 1 / z; disc(cx, s.oc.x, s.oc.y, K.eye); cx.stroke();
   }
   const shape = col => { cx.fillStyle = col; cx.fillRect(-9, -1.2, 18, 2.4); oval(cx, 8, 0, 3.2, 1.6); cx.fill(); cx.fillRect(0, -17, 3, 34); cx.beginPath(); cx.moveTo(-8, 0); cx.lineTo(-12, -5); cx.lineTo(-11, -5); cx.lineTo(-7, 0); cx.lineTo(-11, 5); cx.lineTo(-12, 5); cx.closePath(); cx.fill(); };
-  rot(v.x + SUN[0] * K.alt * 1.2, v.y + SUN[1] * K.alt * 1.2, a, sk * 0.9); cx.globalAlpha = 0.12; shape('#121a2a'); cx.globalAlpha = 1;
-  rot(v.x, v.y, a, sk); shape(s.side === 'A' ? '#a9afb2' : '#8f938a');
+  const D = droneArt(pal(s.side).a);
+  if (D) { put(tint(D, 'S' + D.src, SHC), v.x + SUN[0] * K.alt * 1.2, v.y + SUN[1] * K.alt * 1.2, a + TAU / 4, sk * 0.9, 0.14); put(D, v.x, v.y, a + TAU / 4, sk); rot(v.x, v.y, a, sk); }
+  else { rot(v.x + SUN[0] * K.alt * 1.2, v.y + SUN[1] * K.alt * 1.2, a, sk * 0.9); cx.globalAlpha = 0.12; shape('#121a2a'); cx.globalAlpha = 1;
+  rot(v.x, v.y, a, sk); shape(s.side === 'A' ? '#a9afb2' : '#8f938a'); }
   cx.fillStyle = teamCol(s.side); cx.fillRect(0, -17, 3, 3); cx.fillRect(0, 14, 3, 3);
-  cx.fillStyle = 'rgba(255,255,255,.35)'; cx.fillRect(0.4, -16, 0.8, 32);
+  if (!D) { cx.fillStyle = 'rgba(255,255,255,.35)'; cx.fillRect(0.4, -16, 0.8, 32); }
   cx.strokeStyle = 'rgba(30,30,30,.4)'; cx.lineWidth = 0.7; const q = rt * 40; cx.beginPath(); cx.moveTo(-9.5, -Math.cos(q) * 3); cx.lineTo(-9.5, Math.cos(q) * 3); cx.stroke();
   wt();
 }
