@@ -201,6 +201,8 @@ p.big{text-align:center;color:var(--ok);font-size:40px;margin:8px 0}
 .sup small{font-size:13px}
 .ord b{text-transform:none;letter-spacing:.02em;font-size:16px}
 .ord .rw{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;color:var(--mu)}
+.ord.op{border-color:#f0c419;box-shadow:inset 3px 0 0 #f0c419}.ord.op .ins{display:block;font:700 10.5px var(--hd);letter-spacing:.18em;text-transform:uppercase;color:#f0c419;margin-bottom:2px}
+.mdl .btn.op{flex:1 1 100%;min-height:52px;text-transform:none;letter-spacing:.02em;line-height:1.25}.mdl .btn.op small{display:block;font-size:12px;opacity:.85}
 .ord .rw em{font:600 12.5px var(--hd);font-style:normal;padding:1px 7px;border-radius:4px;background:#0c100a;border:1px solid var(--ln2);color:var(--ok)}
 .ord .rw em+em{color:var(--y)}
 .ord .rw span{margin-left:auto;font:600 14px var(--hd);color:var(--ink);font-variant-numeric:tabular-nums}
@@ -227,6 +229,7 @@ p.big{text-align:center;color:var(--ok);font-size:40px;margin:8px 0}
 .mdl.nb .dlg{pointer-events:auto;display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;text-align:left;padding:16px 14px 12px}.mdl.nb.arm .dlg{pointer-events:none}
 .mdl.nb .ins{grid-row:span 2;min-width:50px;height:50px;font-size:19px;margin:0;padding-bottom:9px}.mdl.nb h2{font-size:24px;margin:0}.mdl.nb .dlg p{margin:0;font-size:14px}
 .mdl.nb ul,.mdl.nb .row{grid-column:1/-1}.mdl.nb .dlg ul{margin:10px 0 0;font-size:13px}.mdl.nb .dlg li{margin:3px 0;padding:4px 8px 4px 22px}.mdl.nb .dlg li::before{left:8px;top:11px}.mdl.nb .row{margin-top:10px}
+.mdl.nb .dlg .lab{grid-column:1/-1;margin:12px 0 0;text-align:center}
 #hint{position:fixed;left:8px;right:64px;bottom:calc(var(--sh,75px) + 8px);z-index:5;display:flex;border-radius:var(--r2);border:1px solid rgba(240,196,25,.55);background:linear-gradient(rgba(29,37,25,.96),rgba(16,21,14,.96));box-shadow:var(--sh2);transition:bottom .28s var(--ease)}
 #hint button{min-height:44px;padding:7px 10px;border:0;background:none;color:var(--ink);font:500 13px/1.35 Inter,system-ui,sans-serif;text-align:left;cursor:pointer}
 #hint .hgo{flex:1}#hint small{display:block;font:600 11px var(--hd);letter-spacing:.14em;text-transform:uppercase;color:var(--y)}

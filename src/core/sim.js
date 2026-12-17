@@ -1,7 +1,7 @@
 // Simulation: economy, attrition battles, enemy + allied AI, travel, abilities, orders. No DOM here.
 import { G, U, UK, BL, ABL, RANKS, NB, HQ, CAPITAL, ZERO, FORT, INC, fresh, save, rank, upw, inc, nm, cpow, odds, busy, cnt,
   scale, addc, sync, hit, mix, travel, front, hops, fm, MODE, TOTAL, setHQ, facN, setFac,
-  AB, RXP, TECH, TC, TD, DOC, EXT, EXP, tkOf, hasDoc, uc, incOf, exCost, techName, under, leader, strain } from './state.js';
+  AB, RXP, TECH, TC, TD, DOC, EXT, EXP, tkOf, hasDoc, uc, incOf, exCost, techName, under, leader, strain, SPC, spc, spOff } from './state.js';
 import { emit } from './bus.js';
 
 // ---- tuning (tools/balance.mjs runs whole campaigns to pick these) ----
@@ -178,11 +178,11 @@ export function stance(f) {
 // tr: peacetime share of income to troops, o: odds it needs, g: pause between offensives, n: appetite for neutral land, a: hostility to you,
 // w: appetite for sides already at war, br: research branch, ex: builds exports even while researching, mix: weights for its battle units
 const PLANS = {
-  blitz: { t: 'Blitz', i: 'massing armour for a fast offensive', tr: 0.72, o: 0.85, g: 0.8, n: 1, a: 1.15, w: 0, br: 'a', mix: { tank: 1.6, arty: 0.8, heli: 0.9, drone: 0.8 } },
-  fortress: { t: 'Fortress', i: 'digging in along its borders', tr: 0.66, o: 1.3, g: 1.3, n: 0.8, a: 0.9, w: 0, br: 'f', mix: { arty: 1.6, heli: 0.8, drone: 0.8 } },
-  economist: { t: 'Economist', i: 'building up industry and research', tr: 0.45, o: 1.2, g: 1.25, n: 1.2, a: 0.85, w: 0, br: 'e', ex: 1, mix: {} },
-  air: { t: 'Air power', i: 'building an air war of helicopters and drones', tr: 0.6, o: 1, g: 1, n: 1, a: 1, w: 0, br: 'r', mix: { tank: 0.7, heli: 1.8, drone: 1.8 } },
-  vulture: { t: 'Opportunist', i: 'waiting to strike whoever is weakest', tr: 0.6, o: 0.95, g: 1, n: 1, a: 1, w: 0.6, br: '', mix: {} },
+  blitz: { t: 'Blitz', sp: 'oil', i: 'massing armour for a fast offensive', tr: 0.72, o: 0.85, g: 0.8, n: 1, a: 1.15, w: 0, br: 'a', mix: { tank: 1.6, arty: 0.8, heli: 0.9, drone: 0.8 } },
+  fortress: { t: 'Fortress', sp: 'man', i: 'digging in along its borders', tr: 0.66, o: 1.3, g: 1.3, n: 0.8, a: 0.9, w: 0, br: 'f', mix: { arty: 1.6, heli: 0.8, drone: 0.8 } },
+  economist: { t: 'Economist', sp: 'ind', i: 'building up industry and research', tr: 0.45, o: 1.2, g: 1.25, n: 1.2, a: 0.85, w: 0, br: 'e', ex: 1, mix: {} },
+  air: { t: 'Air power', sp: 'oil', i: 'building an air war of helicopters and drones', tr: 0.6, o: 1, g: 1, n: 1, a: 1, w: 0, br: 'r', mix: { tank: 0.7, heli: 1.8, drone: 1.8 } },
+  vulture: { t: 'Opportunist', sp: 'man', i: 'waiting to strike whoever is weakest', tr: 0.6, o: 0.95, g: 1, n: 1, a: 1, w: 0.6, br: '', mix: {} },
 };
 // how likely each side is to pick each plan (World Conquest faction index; campaigns use 0 = Iron Pact, 1 = Atlantic Coalition as the enemy)
 const PW = [{ blitz: 3, fortress: 1, economist: 1, air: 1, vulture: 1 }, { air: 3, vulture: 2, blitz: 1, economist: 1, fortress: 1 },
@@ -228,7 +228,7 @@ function eOff(f) {
     src.length = !MODE.fac ? 1 : t.o === 'A' ? Math.min(2, src.length) : src.length; // campaign: one region attacks at a time; World Conquest: up to two against you, every bordering region against rivals and neutrals
     const tid = id(t), gang = L && L.n >= 12 && tid !== null ? (String(tid) === String(L.id) ? 1.5 : 0.7) : 1; // the world gangs up on the leader
     const s = src.reduce((x, k) => x + av(k), 0) / (t.p * Math.sqrt(defb(n)) + 2) * (t.o === 'A' ? 1.1 * P.a : 1) * (n === HQ ? 1.2 : 1) * gang * R(0.85, 1.15)
-      * (t.lf === f && S.t - t.lt < 300 ? P.v : 1) * (a && tid !== null && String(a.gr) === String(tid) && S.t - a.gt < 300 ? 1.25 : 1) * (tid !== null && tid !== 'A' && war[tid] ? 1 + P.w : 1) * (t.o === 'N' ? P.n : 1);
+      * (t.lf === f && S.t - t.lt < 300 ? P.v : 1) * (a && tid !== null && String(a.gr) === String(tid) && S.t - a.gt < 300 ? 1.25 : 1) * (tid !== null && tid !== 'A' && war[tid] ? 1 + P.w : 1) * (t.o === 'N' ? P.n : 1) * (SPC[n] && MODE.fac ? (SPC[n] === pl.sp ? 1.3 : 1.1) : 1); // key regions, most of all the kind its plan needs
     if (s > bs) { bs = s; best = [src, n]; }
   }
   // aiEcon masses new troops next to the best target until the odds are good enough; it builds up against you only to retake its land or stop the leader
@@ -302,7 +302,7 @@ export function abilityWhy(type, k) {
 
 // ---- research: same tree and rules for you and every AI faction ----
 // Each tech you already have makes the next one 12% dearer; underdogs research faster.
-export const tcost = (id, tk = G.S.tk) => Math.round(TC[id === 'doc' ? 4 : +id[1]] * (MODE.incMul || 1) * 1.07 ** Object.keys(tk || {}).length / 50) * 50;
+export const tcost = (id, tk = G.S.tk) => Math.round(TC[id === 'doc' ? 4 : +id[1]] * (MODE.incMul || 1) * 1.07 ** Object.keys(tk || {}).length * (tk === G.S.tk ? spOff('ind') : 1) / 50) * 50;
 const tdur = (id, u = 0) => TD[id === 'doc' ? 4 : +id[1]] * (1 - 0.5 * u);
 // Why tech id cannot be researched with tech set tk at rank rk ('' = it can).
 export function techWhy(id, tk, rk) {
@@ -355,7 +355,7 @@ function aiEcon(dt) {
       const c = k && exCost(k, a.tk); if (k && a.f >= c) { a.f -= c; S.r[k].ex = (S.r[k].ex || 0) + 1; }
     }
     // Troops: about what a player gets per dollar, with the same rank and tech bonuses.
-    const t = a.tk, pw = buy / 100 * 1.3 / strain('E', f) * (1 + 0.5 * under('E', f)) * (1 + 0.05 * aRank(a)) * (1 + 0.05 * ['a0', 'f3', 'r1', 'r3'].filter(x => t[x]).length + (t.doc && [0, 1, 6].includes(f) ? 0.1 : 0));
+    const t = a.tk, pw = buy / 100 * 1.3 / strain('E', f) / (spOff('oil', 'E', f) * spOff('man', 'E', f) * spOff('ind', 'E', f)) * (1 + 0.5 * under('E', f)) * (1 + 0.05 * aRank(a)) * (1 + 0.05 * ['a0', 'f3', 'r1', 'r3'].filter(x => t[x]).length + (t.doc && [0, 1, 6].includes(f) ? 0.1 : 0));
     const stage = !att && a.tg && !mine.includes(a.tg) && NB[a.tg].filter(k => mine.includes(k)).sort((x, y) => S.r[y].p - S.r[x].p)[0]; // mass next to the planned target
     const to = stage || fr.sort((x, y) => press(y) - press(x))[0] || mine.find(k => NB[k].some(n => S.r[n].o === 'N')) || mine[0];
     S.r[to].p += pw;
@@ -363,8 +363,8 @@ function aiEcon(dt) {
 }
 
 // ---- orders (3 active missions) ----
-function newOrder(last) {
-  const S = G.S, have = [...S.ord.map(o => o.type), last], ty = ['cap', 'sec', 'led', 'kills', 'rec'].filter(t => !have.includes(t));
+function newOrder(last, have0 = G.S.ord.map(o => o.type)) {
+  const S = G.S, have = [...have0, last], ty = ['cap', 'sec', 'led', 'kills', 'rec'].filter(t => !have.includes(t));
   const fr = Object.keys(S.r).filter(k => S.r[k].o === 'E' && front(k)), neu = Object.keys(S.r).some(k => S.r[k].o === 'N' && front(k));
   const ok = ty.filter(t => (t !== 'cap' || fr.length) && (t !== 'sec' || neu));
   const type = ok[Math.floor(Math.random() * ok.length)] || 'kills', lv = 1 + rank() * 0.4;
@@ -376,6 +376,12 @@ function newOrder(last) {
   else { const us = UK.filter(u => upw(u)); o.u = us[us.length - 1]; o.n = Math.max(3, Math.round(2500 * lv / U[o.u].c)); o.$ = Math.round(o.n * U[o.u].c * 0.3 / 50) * 50; o.txt = `Recruit ${o.n} × ${U[o.u].n}`; }
   return o;
 }
+// Promotion: pick one of two operations: a bigger version of an order with a large cash reward. Kept apart from the 3 orders.
+export function opChoices() {
+  const a = newOrder(null, []), b = newOrder(a.type, []);
+  return [a, b].map(o => { const n = o.type === 'led' ? Math.max(2, Math.ceil(o.n * 1.5)) : o.n > 1 ? Math.ceil(o.n * 1.5 / (o.type === 'kills' ? 5 : 1)) * (o.type === 'kills' ? 5 : 1) : 1;
+    return { ...o, op: 1, n, txt: o.txt.replace(/\d+/, n).replace('battle you', 'battles you'), $: Math.round(o.$ * 3 * (o.type === 'rec' ? n / o.n : 1) / 50) * 50, xp: Math.round(o.xp * 1.5) }; });
+}
 export function fillOrders() { while (G.S.ord.length < 3) G.S.ord.push(newOrder()); }
 export function prog(type, x, k) {
   const S = G.S;
@@ -385,6 +391,9 @@ export function prog(type, x, k) {
     S.f += o.$; gain(o.xp); log(`Order complete: ${o.txt} (+$${o.$}, +${o.xp} XP)`, 1); toast('Order complete: ' + o.txt);
     emit('order:done', o); S.ord.splice(i, 1, newOrder(o.type));
   });
+  const p = S.op; if (!p || p.type !== type || (p.k && p.k !== k) || (p.u && p.u !== k)) return;
+  p.got += x; if (p.got < p.n) return;
+  S.op = null; S.f += p.$; gain(p.xp); log(`Operation complete: ${p.txt} (+$${p.$}, +${p.xp} XP)`, 1); toast('Operation complete: ' + p.txt); emit('order:done', p);
 }
 
 // ---- main loop: one simulation step of dt seconds ----
@@ -395,7 +404,7 @@ export function tick(dt) {
   if (!MODE.fac) aiOf(0).xp += dt * 0.5; // the campaign enemy ranks up over the war, like you
   if ((S.npl = (S.npl ?? 240) - dt) <= 0) { S.npl = 240; for (let f = 0; f < (MODE.fac ? MODE.fac.length : 1); f++) if (!MODE.fac || f !== S.fac) rethink(f); }
   // ramps with time, plus a last-stand boost when the Pact is down to its last regions
-  const ramp = (1 + S.t / T.eRamp) * (1 + 0.3 * Math.max(0, 5 - cnt('E')));
+  const ramp = (1 + S.t / T.eRamp) * (1 + 0.3 * Math.max(0, 5 - cnt('E'))) * (1 + 0.06 * (spc('oil', 'E') + spc('man', 'E') + spc('ind', 'E'))); // its key regions help it too
 
   for (const k in S.r) {
     const r = S.r[k];
@@ -486,7 +495,7 @@ export const A = {
     const r = G.S.r[k], l = r.fort || 0; if (r.o !== 'A' || l >= FORT.length || G.S.f < FORT[l]) return;
     G.S.f -= FORT[l]; r.fort = l + 1; log(`${nm(k)} fortified to level ${l + 1}`); emit('build', 'fort'); return true;
   },
-  buildCost: k => Math.round(BL[k].c * 1.8 ** G.S.b[k]),
+  buildCost: k => Math.round(BL[k].c * 1.8 ** G.S.b[k] * spOff('ind')),
   build(k) { const l = G.S.b[k], c = A.buildCost(k); if (G.S.f < c || l >= 6 || rank() < BL[k].r + Math.max(0, l - 1)) return; G.S.f -= c; G.S.b[k]++; gain(5); log(BL[k].n + (l ? ' upgraded to level ' + (l + 1) : ' built')); emit('build', k); return true; },
   buy(k, n) { if (!upw(k) || G.S.f < uc(k) * n) return; G.S.f -= uc(k) * n; G.S.res[k] += n; emit('buy', { k, n }); prog('rec', n, k); return true; },
   // After a capture: 'stab' = provisional government (full income, keep garrison);

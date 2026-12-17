@@ -1,7 +1,7 @@
 // DOM UI: HUD, region panel, base, recruit, orders, war log, toasts and in-page dialogs.
-import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, facN, FORT, NB, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO,
+import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, facN, FORT, NB, SPC, SPN, CONT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO,
   TECH, DOC, EXT, EXN, EXP, docOf, techName, uc, exCost, exRate, incOf, under } from '../core/state.js';
-import { A, reset, chance, abilityWhy, defb, techWhy, tcost, aiOf, aRank, stance } from '../core/sim.js';
+import { A, reset, chance, abilityWhy, defb, techWhy, tcost, aiOf, aRank, stance, opChoices } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
 import { startTac } from '../battle/tac/index.js';
@@ -98,6 +98,8 @@ function panel() {
     h += `<p class="lab">Support</p><div class="abl">${Object.keys(ABL).filter(t => t !== 'para' || hp <= 2).map(t => { const a = ABL[t], w = abilityWhy(t, sel), why = w === 'Needs ' + RANKS[a.r] ? rkLock(a.r, a.c) : w; return `<button class="btn sm ${t === 'para' ? 'sup2' : ''}" data-a="ab" data-t="${t}" ${why ? 'disabled' : ''}><span>${a.n}<em>$${fm(a.c)}</em></span><small>${why || a.d}</small></button>`; }).join('')}</div>`;
   }
   if (r.o !== 'A') h += `<p class="mute">Main export: ${EXN[EXP[sel]]}${r.ex ? ' · ' + EXT[EXP[sel]][0].toLowerCase() + ' running' : ''}</p>`;
+  if (SPC[sel]) h += `<p class="mute"><b style="color:#f0c419">${SPN[SPC[sel]][0]}.</b> ${SPN[SPC[sel]][1]} for whoever holds it (up to 3 of a kind).</p>`;
+  if (MODE.fac) { const c = Object.keys(CONT).find(c => CONT[c].includes(sel)); if (c) h += `<p class="mute">${c}: you hold ${CONT[c].filter(k => G.S.r[k].o === 'A').length} of ${CONT[c].length}. Hold all of it for +4% income.</p>`; }
   if (r.o === 'E' && MODE.fac) { const a = aiOf(r.fc); h += `<p class="mute">${facN(sel)}: ${AB[aRank(a)]} · ${Object.keys(a.tk).length} techs · +$${Math.round(incOf('E', r.fc))}/s${a.rs ? ' · researching ' + (a.rs.id === 'doc' ? DOC[r.fc | 0][0] : TECH[a.rs.id[0]][1][+a.rs.id[1]][0]) : ''}</p><p class="mute">${stance(r.fc | 0)}</p>`; }
   set(P, h);
 }
@@ -139,7 +141,7 @@ function research() {
 function orders() {
   const S = G.S, s = Math.ceil(S.sup);
   let h = `<div class="sup"><div><b>Supply drop</b><br><small class="mute">${s ? 'Next drop in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'Ready: about a minute of income'}</small></div><button class="btn ${s ? '' : 'gold'}" data-a="sup" ${s ? 'disabled' : ''}>${s ? 'Incoming' : 'Collect $' + fm(A.supplyAmt())}</button></div>`;
-  for (const o of S.ord) h += `<div class="ord"><b>${o.txt}</b><div class="rw">Reward<em>$${fm(o.$)}</em><em>${o.xp} XP</em><span>${Math.min(o.got, o.n)} / ${o.n}</span></div><div class="bar"><i style="width:${Math.min(100, o.got / o.n * 100)}%"></i></div></div>`;
+  for (const o of S.op ? [S.op, ...S.ord] : S.ord) h += `<div class="ord${o.op ? ' op' : ''}">${o.op ? '<span class="ins">Operation</span>' : ''}<b>${o.txt}</b><div class="rw">Reward<em>$${fm(o.$)}</em><em>${o.xp} XP</em><span>${Math.min(o.got, o.n)} / ${o.n}</span></div><div class="bar"><i style="width:${Math.min(100, o.got / o.n * 100)}%"></i></div></div>`;
   set($('#orders'), h);
 }
 
@@ -181,7 +183,9 @@ function promoted(r) {
     ...Object.keys(ABL).filter(k => ABL[k].r === r).map(k => 'Ability: ' + ABL[k].n + ' (' + ABL[k].d.toLowerCase() + ')'),
     ...(r <= 3 ? ['Research: row ' + (r + 1) + ' of the tech tree'] : r === 5 ? ['Research: your faction doctrine'] : []),
     'Your buildings can go one level higher (up to 6)', 'All units +5% strength'];
-  modal(`<span class="ins">${AB[r]}</span><h2>Promoted</h2><p>You are now ${RANKS[r]}. Unlocked:</p><ul>${un.map(x => `<li>${x}</li>`).join('')}</ul>`, [['Carry on', null, 'gold']], 1);
+  const ops = opChoices();
+  modal(`<span class="ins">${AB[r]}</span><h2>Promoted</h2><p>You are now ${RANKS[r]}. Unlocked:</p><ul>${un.map(x => `<li>${x}</li>`).join('')}</ul><p class="lab">Choose your next operation${G.S.op ? ' (replaces the current one)' : ''}</p>`,
+    ops.map(o => [`${o.txt}<small>$${fm(o.$)} · ${o.xp} XP</small>`, () => { G.S.op = o; }, 'gold op']), 1);
 }
 
 let tt;

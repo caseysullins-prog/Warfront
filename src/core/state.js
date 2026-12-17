@@ -37,6 +37,17 @@ export const INC = {
   kaz: 3, mng: 2, lev: 3, irn: 3, sau: 4, maf: 2, egy: 3, sah: 2, eth: 2, con: 2, saf: 3, afp: 2, ind: 5,
   chn: 5, chs: 5, kor: 4, jpn: 5, sea: 3, phl: 2, ins: 3, aus: 4,
 };
+// Key regions: the holder (you or the AI) gets a bonus that stacks up to 3 of a kind, 2.5% each.
+export const SPC = { tex: 'oil', sau: 'oil', sib: 'oil', col: 'oil', usm: 'ind', ger: 'ind', vol: 'ind', jpn: 'ind', ind: 'man', bra: 'man', ukr: 'man', chn: 'man' };
+export const SPN = { oil: ['Oil fields', 'Vehicles 2.5% cheaper'], ind: ['Industrial hub', 'Buildings and research 2.5% cheaper'], man: ['Manpower centre', 'Infantry 2.5% cheaper'] };
+const mineK = (k, o, fc) => G.S.r[k].o === o && (o === 'A' || (G.S.r[k].fc | 0) === (fc | 0));
+export const spc = (t, o = 'A', fc) => Math.min(3, Object.keys(SPC).filter(k => SPC[k] === t && mineK(k, o, fc)).length);
+export const spOff = (t, o, fc) => 1 - 0.025 * spc(t, o, fc); // small on purpose: the balance is tight
+// World Conquest: holding a whole continent adds 4% income each, like Risk.
+export const CONT = { 'North America': ['use', 'usm', 'tex', 'usw', 'ala', 'cnw', 'cne', 'mex', 'cam'], 'South America': ['col', 'per', 'bra', 'arg'],
+  Europe: ['uk', 'fra', 'ibe', 'ger', 'ita', 'bal', 'sca', 'pol', 'ukr'], Africa: ['maf', 'egy', 'sah', 'eth', 'con', 'saf'], 'Middle East': ['tur', 'lev', 'irn', 'sau', 'afp'],
+  'Russia and Central Asia': ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], 'Asia-Pacific': ['ind', 'chn', 'chs', 'kor', 'jpn', 'sea', 'phl', 'ins', 'aus'] };
+export const contsOf = (o, fc) => MODE.fac ? Object.keys(CONT).filter(c => CONT[c].every(k => mineK(k, o, fc))) : [];
 // Main export of each region; building its export building adds income. [building, $/s, cost] (both x MODE.incMul)
 export const EXT = { oil: ['Oil refinery', 4, 1200], tech: ['Tech park', 5, 1800], mfg: ['Factory', 3, 900], min: ['Mine', 3, 900], grain: ['Farm co-op', 2, 500], trade: ['Port', 3, 1000] };
 export const EXN = { oil: 'Oil', tech: 'Technology', mfg: 'Manufacturing', min: 'Minerals', grain: 'Grain', trade: 'Trade' };
@@ -218,7 +229,7 @@ export const techName = id => id === 'doc' ? DOC[docOf('A')][0] : TECH[id[0]][1]
 export const umul = (u, o = 'A', fc) => { const t = tkOf(o, fc), d = (n) => hasDoc(n, o, fc);
   return u === 'tank' ? (t.a0 ? 1.15 : 1) * (d(0) ? 1.25 : 1) : u === 'arty' ? (t.f3 ? 1.25 : 1) : u === 'heli' ? (t.r1 ? 1.2 : 1) * (t.r3 ? 1.15 : 1) * (d(1) ? 1.3 : 1)
     : u === 'drone' ? (t.r3 ? 1.15 : 1) : d(6) ? 1.4 : 1; };
-export const uc = u => { const t = G.S.tk || {}; return Math.round(U[u].c * strain('A') * (1 - 0.4 * under('A')) * (u === 'tank' && t.a1 ? 0.8 : 1) * (u === 'drone' ? (t.r0 ? 0.8 : 1) * (hasDoc(3) ? 0.5 : 1) : 1)); };
+export const uc = u => { const t = G.S.tk || {}; return Math.round(U[u].c * spOff(u === 'inf' ? 'man' : 'oil') * strain('A') * (1 - 0.4 * under('A')) * (u === 'tank' && t.a1 ? 0.8 : 1) * (u === 'drone' ? (t.r0 ? 0.8 : 1) * (hasDoc(3) ? 0.5 : 1) : 1)); };
 export const sp = u => U[u].p * umul(u) * (MODE.spec === u ? 1.25 : 1) * (1 + 0.25 * Math.max(0, (G.S.b[U[u].b] || 1) - 1)) * (1 + 0.05 * rank());
 export const upw = u => (G.S.b[U[u].b] ? sp(u) : 0); // 0 = cannot recruit yet
 export const cpow = c => UK.reduce((s, u) => s + (c[u] || 0) * sp(u), 0);
@@ -251,7 +262,7 @@ export const incOf = (o, fc) => { let s = 0; const S = G.S;
   const n = MODE.fac ? Object.values(S.r).filter(r => r.o === o && (o === 'A' || (r.fc | 0) === (fc | 0))).length : 0, ext = n > 12 ? Math.sqrt(12 / n) : 1; // big empires are stretched thin
   const hm = MODE.fac && (o === 'A' ? MODE.me : MODE.fac[fc | 0]), home = k => hm && hm.cont.includes(k); // ...but never at home
   for (const k in S.r) { const r = S.r[k]; if (r.o !== o || (o === 'E' && (r.fc | 0) !== (fc | 0))) continue; s += (INC[k] || 2) * (MODE.incMul || 1) * (home(k) ? 1 : ext) * (r.req > S.t ? 0.5 : 1) + exInc(k, o, fc); }
-  return s * (tkOf(o, fc).e2 ? 1.1 : 1) + 12 * ((o === 'A' ? S.b.hq : ((S.ai || {})[fc | 0] || {}).hq || 1) - 1); }; // + HQ levels, the AI's too
+  return s * (tkOf(o, fc).e2 ? 1.1 : 1) * (1 + 0.04 * contsOf(o, fc).length) + 12 * ((o === 'A' ? S.b.hq : ((S.ai || {})[fc | 0] || {}).hq || 1) - 1); }; // + HQ levels, the AI's too
 export const inc = () => Math.round(incOf('A'));
 export const fm = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.floor(n).toLocaleString();
 export const nm = k => RG[k][0];

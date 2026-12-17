@@ -1,6 +1,6 @@
 // Canvas world map: real region shapes, pan / pinch / wheel zoom, tap to select,
 // animated front lines, strength badges, names by zoom. Effects modules add layers via addLayer().
-import { G, WORLD, RG, ED, SEA_SET, HQ, CAPITAL, MODE, busy } from '../core/state.js';
+import { G, WORLD, RG, ED, SEA_SET, HQ, CAPITAL, MODE, busy, SPC } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { TR, FAC_RAMP, loadTerrain, syncTerrain } from './terrain.js';
 
@@ -294,8 +294,20 @@ function frame(now) {
     cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillText(txt, sx + (small ? 1 : 1.5), sy + 1.5);
     cx.fillStyle = '#fff'; cx.fillText(txt, sx + (small ? 1 : 1.5), sy + 0.5);
     if (k === HQ) hqMark(sx, py - 10); else if (k === CAPITAL) flagMark(sx, py - 10, colOf(BADGE, k));
+    if (SPC[k]) spMark(px + w + (small ? 7 : 9), sy, SPC[k], small ? 0.8 : 1);
   }
   for (const fn of screenLayers) { cx.save(); try { fn(cx, V); } catch (e) { console.error(e); } cx.restore(); }
+}
+// Key region marker beside the badge: oil drop, factory, or soldier, gold on a dark disc.
+function spMark(x, y, t, s) {
+  cx.save(); cx.translate(x, y); cx.scale(s, s);
+  cx.fillStyle = 'rgba(0,0,0,.45)'; cx.beginPath(); cx.arc(0, 1, 7.5, 0, 7); cx.fill();
+  cx.fillStyle = '#0a1016'; cx.strokeStyle = '#f0c419'; cx.lineWidth = 1.2; cx.beginPath(); cx.arc(0, 0, 6.6, 0, 7); cx.fill(); cx.stroke();
+  cx.fillStyle = '#f0c419'; cx.beginPath();
+  if (t === 'oil') { cx.moveTo(0, -4.2); cx.bezierCurveTo(1.5, -1.6, 3, 0, 3, 1.4); cx.arc(0, 1.4, 3, 0, Math.PI); cx.bezierCurveTo(-3, 0, -1.5, -1.6, 0, -4.2); }
+  else if (t === 'ind') { cx.moveTo(-4, 3.5); cx.lineTo(-4, -0.5); cx.lineTo(-1.5, 1); cx.lineTo(-1.5, -0.5); cx.lineTo(1, 1); cx.lineTo(1, -3.8); cx.lineTo(3.8, -3.8); cx.lineTo(3.8, 3.5); cx.closePath(); }
+  else { cx.arc(0, -2.2, 1.9, 0, 7); cx.moveTo(-3.3, 4); cx.quadraticCurveTo(-3.3, -0.4, 0, -0.4); cx.quadraticCurveTo(3.3, -0.4, 3.3, 4); cx.closePath(); }
+  cx.fill(); cx.restore();
 }
 function roundel(x, y, ring) {
   cx.fillStyle = 'rgba(0,0,0,.4)'; cx.beginPath(); cx.arc(x, y + 1, 8.6, 0, 7); cx.fill();
