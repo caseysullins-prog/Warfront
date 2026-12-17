@@ -22,10 +22,13 @@ for (const k in RAMPS) {
     t[i] = (255 << 24 | c(3) << 16 | c(2) << 8 | c(1)) >>> 0; // little-endian RGBA
   }
 }
-export const TR = { ready: false, water: null, land: null };
-let SH = null, sw = 0, s = 1, W = 1, PATHS = null, tmp = null;
+export const TR = { ready: false, water: null, land: null, rim: null };
+// Painting is done on the CPU into LAND (a copy of the land canvas) and pushed with putImageData: Safari defers
+// canvas-to-canvas draws and ignores the clip for clearRect, which garbled regions when many repainted at once.
+let SH = null, LAND = null, MASK = null, sw = 0, sh = 0, s = 1, W = 1, PATHS = null;
 const BOX = {}, drawn = {};
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 export async function loadTerrain(world, paths, base = 'art/map/') {
   try {
@@ -38,37 +41,51 @@ export async function loadTerrain(world, paths, base = 'art/map/') {
       BOX[k] = [x0, y0, x1, y1];
     }
     const [water, shade] = await Promise.all([load(base + 'water.webp'), load(base + 'shadow.webp')]);
-    sw = shade.width; const sh = shade.height; s = sw / W;
-    let c = document.createElement('canvas'); c.width = sw; c.height = sh;
-    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(shade, 0, 0);
+    sw = shade.width; sh = shade.height; s = sw / W;
+    let c = canvas(sw, sh); const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(shade, 0, 0);
     const d = g.getImageData(0, 0, sw, sh).data; SH = new Uint8Array(sw * sh);
     for (let i = 0; i < SH.length; i++) SH[i] = d[i * 4];
     c.width = c.height = 1; c = null;
-    TR.land = document.createElement('canvas'); TR.land.width = sw; TR.land.height = sh;
-    tmp = document.createElement('canvas');
+    LAND = new Uint8ClampedArray(sw * sh * 4); MASK = canvas(1, 1);
+    TR.land = canvas(sw, sh);
+    // embossed rims (ownership never changes them): soft inner shadow, light from the top-left. World-size canvas.
+    TR.rim = canvas(world.w, world.h); const r = TR.rim.getContext('2d'); r.lineJoin = 'round';
+    for (const k in paths) {
+      const P = paths[k]; r.save(); r.clip(P, 'evenodd');
+      r.shadowColor = 'rgba(0,0,0,.55)'; r.shadowBlur = 6; r.strokeStyle = 'rgba(0,0,0,.35)'; r.lineWidth = 1.5; r.stroke(P);
+      r.shadowColor = 'transparent'; r.shadowBlur = 0; r.lineWidth = 2;
+      r.translate(1, 1); r.strokeStyle = 'rgba(255,255,255,.15)'; r.stroke(P);
+      r.translate(-2, -2); r.strokeStyle = 'rgba(0,0,0,.2)'; r.stroke(P);
+      r.restore();
+    }
     TR.water = water; TR.ready = true;
   } catch (e) { console.warn('terrain art unavailable, using flat colours', e); }
 }
 
-// No clearRect: Safari ignores the clip for it and would wipe the neighbours. The tile is opaque, so drawing over is enough.
 function paint(k, L) {
-  const b = BOX[k], lut = LUT[L], sh = SH.length / sw;
+  const b = BOX[k], lut = LUT[L];
   const px = Math.max(0, Math.floor(b[0] * s) - 2), py = Math.max(0, Math.floor(b[1] * s) - 2);
   const w = Math.min(sw, Math.ceil(b[2] * s) + 2) - px, h = Math.min(sh, Math.ceil(b[3] * s) + 2) - py;
   if (w <= 0 || h <= 0) return;
-  if (tmp.width < w || tmp.height < h) { tmp.width = Math.max(tmp.width, w); tmp.height = Math.max(tmp.height, h); }
-  const tg = tmp.getContext('2d'), im = tg.createImageData(w, h), u = new Uint32Array(im.data.buffer);
-  for (let y = 0; y < h; y++) { const row = (py + y) * sw + px, o = y * w; for (let x = 0; x < w; x++) u[o + x] = lut[SH[row + x]]; }
-  tg.putImageData(im, 0, 0);
-  const g = TR.land.getContext('2d'), P = PATHS[k];
-  g.save(); g.setTransform(s, 0, 0, s, 0, 0); g.clip(P, 'evenodd');
-  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(tmp, 0, 0, w, h, px, py, w, h);
-  g.setTransform(s, 0, 0, s, 0, 0); g.lineJoin = 'round'; // embossed rim: soft inner shadow, light from the top-left
-  g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 7 * s; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.5; g.stroke(P);
-  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.lineWidth = 2.2;
-  g.translate(1.2, 1.2); g.strokeStyle = 'rgba(255,255,255,.16)'; g.stroke(P);
-  g.translate(-2.4, -2.4); g.strokeStyle = 'rgba(0,0,0,.22)'; g.stroke(P);
-  g.restore();
+  MASK.width = w; MASK.height = h; // also clears it
+  const mg = MASK.getContext('2d', { willReadFrequently: true });
+  mg.setTransform(s, 0, 0, s, -px, -py); mg.fillStyle = '#fff'; mg.fill(PATHS[k], 'evenodd');
+  const m = mg.getImageData(0, 0, w, h).data, out = new ImageData(w, h), o = out.data;
+  for (let y = 0; y < h; y++) {
+    const row = (py + y) * sw + px;
+    for (let x = 0; x < w; x++) {
+      const i = row + x, j = i * 4, q = (y * w + x) * 4, a = m[q + 3];
+      if (a) {
+        const c = lut[SH[i]];
+        if (a === 255 || !LAND[j + 3]) { LAND[j] = c & 255; LAND[j + 1] = c >> 8 & 255; LAND[j + 2] = c >> 16 & 255; LAND[j + 3] = Math.max(a, LAND[j + 3]); }
+        else { const f = a / 255, e = 1 - f; // anti-aliased edge: blend over what the neighbour left
+          LAND[j] = (c & 255) * f + LAND[j] * e; LAND[j + 1] = (c >> 8 & 255) * f + LAND[j + 1] * e;
+          LAND[j + 2] = (c >> 16 & 255) * f + LAND[j + 2] * e; LAND[j + 3] = Math.max(LAND[j + 3], a); }
+      }
+      o[q] = LAND[j]; o[q + 1] = LAND[j + 1]; o[q + 2] = LAND[j + 2]; o[q + 3] = LAND[j + 3];
+    }
+  }
+  TR.land.getContext('2d').putImageData(out, px, py);
 }
 // Called every frame: repaint regions whose ramp letter changed (ownership, mode or faction switch).
 export function syncTerrain(rampOf) {

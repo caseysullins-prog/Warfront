@@ -209,10 +209,10 @@ function frame(now) {
   // coast highlight (only the seaward half survives the fills)
   const pulse = 0.5 + 0.5 * Math.sin(t * 5), sel = G.sel && PATH[G.sel] ? G.sel : null;
   if (TR.ready) { // relief terrain; the selected region is lifted with a drop shadow and a light tint
-    cx.drawImage(TR.land, 0, 0, W, H);
+    cx.drawImage(TR.land, 0, 0, W, H); cx.drawImage(TR.rim, 0, 0, W, H);
     if (sel) {
       cx.save(); cx.shadowColor = 'rgba(0,0,0,.75)'; cx.shadowBlur = 14 * dpr; cx.shadowOffsetY = 4 * dpr; cx.fillStyle = '#000'; cx.fill(PATH[sel], 'evenodd'); cx.restore();
-      cx.save(); cx.clip(PATH[sel], 'evenodd'); cx.drawImage(TR.land, 0, 0, W, H); cx.fillStyle = 'rgba(255,255,255,.14)'; cx.fill(PATH[sel], 'evenodd'); cx.restore();
+      cx.save(); cx.clip(PATH[sel], 'evenodd'); cx.drawImage(TR.land, 0, 0, W, H); cx.drawImage(TR.rim, 0, 0, W, H); cx.fillStyle = 'rgba(255,255,255,.14)'; cx.fill(PATH[sel], 'evenodd'); cx.restore();
     }
   } else {
   cx.strokeStyle = 'rgba(160,225,240,.6)'; cx.lineWidth = 3.6 / z; cx.stroke(LAND);
