@@ -722,8 +722,8 @@ function effects(T, z) {
   // pass 1: smoke / dust (normal blending)
   for (const e of fx) {
     const p = 1 - e.life / (e.l0 || 1), s = e.s || 1; if (e.k === 'plane') { plane(e, p); continue; } if (!vis(e.x, e.y, 80)) continue;
-    if (e.k === 'smoke' || e.k === 'dust' || e.k === 'hit') { const r = (e.k === 'hit' ? 3 : 10) * s * (0.6 + p * 0.9); cx.globalAlpha = (1 - p) * (e.k === 'smoke' ? 0.65 : 0.55); cx.drawImage(e.k === 'smoke' ? sm : du, e.x - r, e.y - r - p * 6, r * 2, r * 2); }
-    else if (e.k === 'boom') { const R = 14 * s, h = hash(e.x, e.y);
+    if (e.k === 'smoke' || e.k === 'dust' || e.k === 'hit') { const r = (e.k === 'hit' ? 3 : e.k === 'dust' ? 3 : 1) * s * (0.6 + p * 0.9); cx.globalAlpha = (1 - p) * (e.k === 'smoke' ? 0.65 : 0.55); cx.drawImage(e.k === 'smoke' ? sm : du, e.x - r, e.y - r - p * 6, r * 2, r * 2); }
+    else if (e.k === 'boom') { const R = 1.25 * s, h = hash(e.x, e.y);
       for (let i = 0; i < 6; i++) { const a = (h + i / 6) * TAU, d = R * (0.3 + p * 1.1), r = R * (0.55 + p * 1.0); cx.globalAlpha = (1 - p) * 0.85 * Math.min(1, p * 6); cx.drawImage(bd, e.x + Math.cos(a) * d - r, e.y + Math.sin(a) * d * 0.7 - r, r * 2, r * 2); }
       for (let i = 0; i < 4; i++) { const q = p * (0.55 + i * 0.18), r = R * (0.45 + q * 1.2); cx.globalAlpha = (1 - p) * 0.9 * Math.min(1, p * 4); cx.drawImage(bk, e.x - r + q * 16 + (fr(h + i) - 0.5) * 8, e.y - r - q * R * 3.4, r * 2, r * 2); }
       if (p < 0.5) for (let i = 0; i < 3; i++) { const r = R * (0.6 + p * 1.2) * (1 - i * 0.2), hh = hash(e.x + i, e.y); cx.globalAlpha = Math.min(1, (1 - p / 0.5) * 1.6) * (1 - i * 0.15); cx.drawImage(fire, e.x - r + (hh - 0.5) * R * 0.7, e.y - r - p * R * (1 + i), r * 2, r * 2); } }
@@ -743,7 +743,7 @@ function effects(T, z) {
     if (!vis(e.x, e.y, 80)) continue;
     if (e.k === 'flash') { const r = 6 * s * (1 - p * 0.5); cx.globalAlpha = 1 - p; cx.drawImage(g, e.x - r, e.y - r, r * 2, r * 2); }
     else if (e.k === 'boom') {
-      const R = 14 * s;
+      const R = 1.25 * s;
       if (p < 0.2) { const r = R * 2.6 * (1 - p * 2); cx.globalAlpha = 1 - p * 5; cx.drawImage(g, e.x - r, e.y - r, r * 2, r * 2); }
       if (p < 0.5) { const h = hash(e.y, e.x); cx.globalAlpha = 1 - p * 2; cx.fillStyle = '#ffc070'; for (let i = 0; i < 10; i++) { const a = (h + i * 0.1 + fr(h + i) * 0.08) * TAU, d = R * (0.4 + p * (1.8 + fr(i + h) * 1.4)); cx.fillRect(e.x + Math.cos(a) * d - 0.7, e.y + Math.sin(a) * d - 0.7, 1.4, 1.4); } }
     } else if (e.k === 'hit') { cx.globalAlpha = 1 - p; cx.fillStyle = '#ffe0a0'; const h = hash(e.x * 3, e.y); for (let i = 0; i < 3; i++) { const a = (h + i / 3) * TAU, d = 2 + p * 6; cx.fillRect(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.9, 0.9); } }
@@ -754,7 +754,7 @@ function effects(T, z) {
   cx.strokeStyle = 'rgba(255,250,220,1)'; cx.lineWidth = Math.max(0.8, 1.2 / z); cx.stroke(core);
   cx.globalCompositeOperation = 'source-over';
   // shock rings (normal)
-  for (const e of fx) if (e.k === 'boom') { const p = 1 - e.life / (e.l0 || 1); if (p < 0.3 && vis(e.x, e.y, 80)) { cx.globalAlpha = (0.3 - p) * 2; cx.strokeStyle = '#fff6e0'; cx.lineWidth = 1.5 / z; disc(cx, e.x, e.y, 14 * (e.s || 1) * (0.6 + p * 5)); cx.stroke(); } }
+  for (const e of fx) if (e.k === 'boom') { const p = 1 - e.life / (e.l0 || 1); if (p < 0.3 && vis(e.x, e.y, 80)) { cx.globalAlpha = (0.3 - p) * 2; cx.strokeStyle = '#fff6e0'; cx.lineWidth = 1.5 / z; disc(cx, e.x, e.y, 1.25 * (e.s || 1) * (0.6 + p * 2.5)); cx.stroke(); } }
   cx.globalAlpha = 1;
 }
 const planeSpr = () => spr('plane', 44, 40, c => {
