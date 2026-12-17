@@ -17,7 +17,7 @@ const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const ln = (d, c, w = .6, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
 
 export function art(u, side, bg = true) {
-  const fa = side === MODE.kit && MODE.me && FA[MODE.me.a];
+  let fa = null; if (side === 'me') { side = MODE.kit; fa = MODE.me && FA[MODE.me.a]; } // 'me' = the army you are playing (World Conquest faction); a mode id = that campaign's army
   if (bg) { // painted portrait (art/<faction>/<unit>.webp); the drawn SVG below is the fallback if it fails to load
     const id = fa ? MODE.me.a : side === 'pact' ? 'ip' : 'us', fb = (fa ? fa.art(u, bg) : art(u, side, false)).replace(/"/g, '&quot;');
     return `<img class="uimg" src="art/${id}/${u}.webp" alt="" decoding="async" onerror="this.outerHTML=this.dataset.f" data-f="${fb}">`;
