@@ -32,7 +32,7 @@ st.textContent = `
 .mm-c:active{transform:scale(.985)}
 .mm-c::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--fc)}
 .mm-c .bgart{position:absolute;right:-8px;top:0;bottom:0;width:62%;opacity:.3;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 65%);mask-image:linear-gradient(90deg,transparent,#000 65%)}
-.mm-c .bgart svg{width:100%;height:100%;display:block}
+.mm-c .bgart svg,.mm-c .bgart img{width:100%;height:100%;display:block;object-fit:cover}
 .mm-c[aria-pressed=true] .bgart{opacity:.6}
 .mm-c>*:not(.bgart){position:relative}
 .mm-c[aria-pressed=true]{border-color:var(--fc);box-shadow:0 0 0 1px var(--fc),0 10px 26px rgba(0,0,0,.5);background:linear-gradient(135deg,color-mix(in srgb,var(--fc) 24%,#1c2318),#11160e 72%)}
@@ -58,7 +58,7 @@ st.textContent = `
 .mm-u{position:relative;flex:0 0 84%;max-width:330px;scroll-snap-align:center;border:1px solid #3a4632;border-radius:12px;background:linear-gradient(#1b2217,#10140d);overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.45)}
 .mm-u .pic{position:relative;padding:0;border-bottom:2px solid var(--fc)}
 .mm-u .pic::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 26px rgba(0,0,0,.55);pointer-events:none}
-.mm-u svg{display:block;width:100%;height:auto}
+.mm-u svg,.mm-u img{display:block;width:100%;height:auto}
 .mm-u .tag{position:absolute;left:10px;top:10px;z-index:1;font:600 10px Oswald,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#fff;background:rgba(10,13,8,.72);border-left:3px solid var(--fc);padding:4px 8px;border-radius:2px}
 .mm-u .inf{padding:10px 14px 14px}
 .mm-u b{display:block;font:600 21px/1.2 Oswald,sans-serif;letter-spacing:.02em;color:#eceee4}

@@ -17,7 +17,12 @@ const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const ln = (d, c, w = .6, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
 
 export function art(u, side, bg = true) {
-  const fa = side === MODE.kit && MODE.me && FA[MODE.me.a]; if (fa) return fa.art(u, bg); // your faction's own equipment
+  const fa = side === MODE.kit && MODE.me && FA[MODE.me.a];
+  if (bg) { // painted portrait (art/<faction>/<unit>.webp); the drawn SVG below is the fallback if it fails to load
+    const id = fa ? MODE.me.a : side === 'pact' ? 'ip' : 'us', fb = (fa ? fa.art(u, bg) : art(u, side, false)).replace(/"/g, '&quot;');
+    return `<img class="uimg" src="art/${id}/${u}.webp" alt="" decoding="async" onerror="this.outerHTML=this.dataset.f" data-f="${fb}">`;
+  }
+  if (fa) return fa.art(u, bg); // your faction's own equipment
   if (side !== 'pact') side = 'liberty'; // World Conquest plays the Allied kit
   const id = u + side, lib = side === 'liberty', mk = lib ? BLUE : RED, air = u === 'heli' || u === 'drone';
   const [H, M, Lo, K] = PAL[side][u];
