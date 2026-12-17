@@ -533,6 +533,14 @@ export function draw(T, dtReal = 0.016) {
   // deploy zones
   if (T.dz && t < 10) { const a = Math.min(1, (10 - t) / 3); for (const s of ['A', 'E']) { const d = T.dz[s]; if (!d) continue; cx.globalAlpha = 0.14 * a; cx.fillStyle = teamCol(s); cx.fillRect(d.x, d.y, d.w, d.h); cx.globalAlpha = 0.6 * a; cx.strokeStyle = teamCol(s); cx.lineWidth = 2 / z; cx.setLineDash([10 / z, 6 / z]); cx.strokeRect(d.x, d.y, d.w, d.h); cx.setLineDash([]); } cx.globalAlpha = 1; }
   objectivesGround(T, z);
+  // dug in: a sandbag/earth berm in front of each man, a hull-down berm in front of vehicles
+  cx.beginPath();
+  for (const s of T.sq || []) {
+    if (!s.dug || s.state === 'dead' || (s.side !== own && s.seen !== 1) || KIND[s.kind]?.fly) continue;
+    if (s.veh) { const v = s.veh; if (vis(v.x, v.y, 30)) { cx.moveTo(v.x + Math.cos(v.a - 0.8) * 18, v.y + Math.sin(v.a - 0.8) * 18); cx.arc(v.x, v.y, 18, v.a - 0.8, v.a + 0.8); } continue; }
+    for (const m of s.men) if (m.st !== 'dead' && vis(m.x, m.y, 12)) { const a = m.a ?? s.a; cx.moveTo(m.x + Math.cos(a - 1.1) * 6.5, m.y + Math.sin(a - 1.1) * 6.5); cx.arc(m.x, m.y, 6.5, a - 1.1, a + 1.1); }
+  }
+  cx.setLineDash([]); cx.globalAlpha = 1; cx.lineCap = 'round'; cx.lineWidth = 3.2; cx.strokeStyle = 'rgba(40,32,18,.55)'; cx.stroke(); cx.lineWidth = 2; cx.strokeStyle = '#a8946a'; cx.stroke(); cx.lineCap = 'butt';
   // wrecks
   for (const w of T.wrecks || []) if (vis(w.x, w.y, 40)) wreck(w);
   wt(); orders(T, z);
@@ -871,7 +879,7 @@ function plates(T, z) {
     for (let i = 0; i < n; i++) { cx.fillStyle = i < have ? col : 'rgba(255,255,255,.16)'; cx.fillRect(x0 + 16 + i * 4, y + 3, 3, 5); }
     const su = Math.max(0, Math.min(1, (s.sup || 0) / 100)); cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fillRect(x0 + 4, y + h - 3.2, w - 6, 2);
     if (su > 0) { cx.fillStyle = `rgb(255,${Math.round(220 - su * 180)},${Math.round(60 - su * 40)})`; cx.fillRect(x0 + 4, y + h - 3.2, (w - 6) * su, 2); }
-    const st = s.state === 'pinned' ? ['PINNED', '#e8a020', '#1a1408'] : s.state === 'broken' || s.state === 'routed' ? ['BROKEN', '#d8322a', '#fff'] : null;
+    const st = s.veh && s.veh.ct != null ? ['CRITICAL', '#d8322a', '#fff'] : s.state === 'pinned' ? ['PINNED', '#e8a020', '#1a1408'] : s.state === 'broken' || s.state === 'routed' ? ['BROKEN', '#d8322a', '#fff'] : s.dug && mine && !s.veh && T.sel?.includes(s.id) ? ['DUG IN', '#8a7448', '#fff'] : null;
     if (st) pill(x, y - 7, st[0], st[1], st[2]);
     else if (s.vet) { cx.fillStyle = '#ffd36b'; for (let i = 0; i < s.vet; i++) { cx.beginPath(); cx.arc(x - (s.vet - 1) * 3 + i * 6, y - 3, 1.6, 0, TAU); cx.fill(); } }
   }

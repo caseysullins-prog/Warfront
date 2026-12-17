@@ -53,9 +53,9 @@ export const KIND = {
   drone:  { n: 'Recon-strike drone', men: 0, rng: 460, rof: 0, dmg: 0, sup: 0, at: 14, spd: 60, cost: 5, veh: 1, fly: 1, alt: 60, hp: 2, arm: { f: 0, s: 0, r: 0 }, orb: 110, eye: 430, mcd: 20 },
 };
 // chance per shot to hit an air target and damage per hit, by shooter kind (vs drone: only at/heli/ifv, chance x0.3). Tank = coax MG.
-export const AA = { rifle: [0.05, 0.1], mg: [0.06, 0.07], at: [0.4, 1.5], sniper: [0.05, 0.2], tank: [0.06, 0.08], ifv: [0.15, 0.4], heli: [0.12, 0.3] };
+export const AA = { rifle: [0.05, 0.07], mg: [0.06, 0.05], at: [0.3, 1.0], sniper: [0.05, 0.15], tank: [0.06, 0.06], ifv: [0.15, 0.35], heli: [0.12, 0.3] };
 // off-map support. Artillery fires RANGE_SHOTS spotting rounds (scatter shrinking) then a barrage.
-export const SUPPORT = { arty: { cd: 45, delay: 4, rangeShots: 2, rounds: 8, r: 70 }, smoke: { cd: 25, delay: 3, life: 30, r: 60 }, air: { cd: 60, delay: 3, r: 90 },
+export const SUPPORT = { arty: { cd: 45, delay: 4, rangeShots: 2, rounds: 8, r: 70 }, smoke: { cd: 25, delay: 3, life: 30, r: 60 }, air: { cd: 60, delay: 5, r: 90 },
   rkt: { cd: 75, delay: 3, rounds: 6, r: 45 } }; // rkt = rocket artillery (HIMARS/Tornado-S): no ranging, tight precise salvo, big vs vehicles
 export const MORALE = { pin: 60, brk: 85, rec: 8 }; // suppression >= pin -> 'pinned' (no move, half fire); >= brk -> 'broken' (retreats); recovery per s out of fire
 

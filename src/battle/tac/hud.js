@@ -120,7 +120,8 @@ export const CSS = `
 .sc .sb{grid-column:1/3;height:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 .sc .sb i{display:block;height:100%;background:linear-gradient(90deg,#d9a90c,#ff5a3a)}
 .sc em{grid-column:1/3;font:600 11px/16px Oswald,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#a2ab96;white-space:nowrap;overflow:hidden}
-.sc em.pin{color:#ffd23f}.sc em.brk{color:#ff6a4d}
+.sc em.pin{color:#ffd23f}.sc em.brk{color:#ff6a4d}.sc em.dug{color:#c9b27a}
+.sc.crit{border-color:#ff5a3a;animation:tcrit 1s infinite}
 .sc.sel{border-color:var(--y,#f0c419);box-shadow:0 0 0 2px var(--y,#f0c419),0 0 14px rgba(240,196,25,.35);background:linear-gradient(#3a4530,#1d2519)}
 .sc.dead{opacity:.38;filter:grayscale(1)}
 .sc.hit{animation:thit .5s}
@@ -160,6 +161,7 @@ export const CSS = `
 @keyframes tfd{0%{opacity:0;transform:translateX(-12px)}8%,75%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes tmk{0%{opacity:1;transform:scale(1.8)}60%{opacity:1;transform:scale(.8)}100%{opacity:0;transform:scale(.8)}}
 @keyframes thit{30%{background:#5a2a1c}}
+@keyframes tcrit{50%{background:#4a1d14;box-shadow:0 0 0 2px #ff5a3a}}
 @keyframes tbn{0%{opacity:0;transform:scale(1.6)}15%,80%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes trin{0%{opacity:0;transform:scale(.85)}}
 @keyframes tst{0%{opacity:0;transform:scale(2.2) rotate(-30deg)}}
@@ -195,11 +197,12 @@ function card(T, s, c, sel) {
   const live = s.veh ? Math.ceil(s.veh.hp) : s.men.reduce((a, m) => a + (m.st === 'dead' ? 0 : m.st === 'down' ? 1 : 2), 0);
   const st = s.state, sup = Math.round((s.sup || 0) / 5);
   const rr = s.rr ? s.rr + Math.ceil(s.rt || 0) : '';
-  const k = `${live}|${sup}|${st}|${s.ord && s.ord.t}|${sel}|${s.msl}|${rr}`; if (k === c.k) return;
+  const crit = s.veh && st !== 'dead' && s.veh.ct != null, dug = s.dug && st === 'ok' && !s._mv;
+  const k = `${live}|${sup}|${st}|${s.ord && s.ord.t}|${sel}|${s.msl}|${rr}|${crit}|${dug}`; if (k === c.k) return;
   if (c.live !== undefined && live < c.live) { c.el.classList.remove('hit'); void c.el.offsetWidth; c.el.classList.add('hit'); }
   c.live = live; c.k = k;
-  const lab = st === 'dead' ? ['Lost', 'brk'] : s.rr === 'arm' ? [`Rearming ${Math.ceil(s.rt || 0)}s`, 'pin'] : s.rr ? ['To rearm', 'pin'] : s.kind === 'drone' ? ['Orbiting', ''] : st === 'pinned' ? ['Pinned', 'pin'] : st === 'broken' || st === 'routed' ? [st === 'routed' ? 'Routed' : 'Broken', 'brk'] : [OL[s.ord && s.ord.t] || 'Ready', ''];
-  c.el.className = 'sc' + (sel ? ' sel' : '') + (st === 'dead' ? ' dead' : '');
+  const lab = st === 'dead' ? ['Lost', 'brk'] : s.rr === 'arm' ? [`Rearming ${Math.ceil(s.rt || 0)}s`, 'pin'] : s.rr ? ['To rearm', 'pin'] : s.kind === 'drone' ? ['Orbiting', ''] : crit ? ['Critical: pull back', 'brk'] : st === 'pinned' ? ['Pinned', 'pin'] : st === 'broken' || st === 'routed' ? [st === 'routed' ? 'Routed' : 'Broken', 'brk'] : dug && (s.ord.t === 'idle' || s.ord.t === 'hold' || s.ord.t === 'attack') ? ['Dug in', 'dug'] : [OL[s.ord && s.ord.t] || 'Ready', ''];
+  c.el.className = 'sc' + (sel ? ' sel' : '') + (st === 'dead' ? ' dead' : '') + (crit ? ' crit' : '');
   c.el.innerHTML = `${KIND[s.kind].veh ? KICON[s.kind] || KICON.rifle : bustOf(s.kind, s.side)}<b>${s.name || KIND[s.kind].n}</b><span class="pp">${pips(s)}</span><span class="sb"><i style="width:${Math.min(100, s.sup || 0)}%"></i></span><em class="${lab[1]}">${lab[0]}</em>`;
 }
 
@@ -225,7 +228,9 @@ export function updateHud(T, ui) {
   const sp = T.sup && T.sup.A;
   if (sp) for (const b of document.querySelectorAll('#tsup .ts')) {
     const k = b.dataset.s, cd = sp[k] || 0, n = sp.n ? sp.n[k] : 1, p = cd > 0 ? Math.min(1, cd / SUPPORT[k].cd) : 0;
-    set('s' + k, `${Math.round(p * 60)}|${n}|${ui.sup === k}`, () => {
+    const sec = cd > 0 ? Math.ceil(cd) : 0;
+    set('s' + k, `${Math.round(p * 60)}|${n}|${ui.sup === k}|${sec}`, () => {
+      txt(b.querySelector('small'), sec ? sec + 's' : k === 'rkt' ? MODE.short.arty : SN[k]);
       b.hidden = n !== undefined && n <= 0 && cd <= 0;
       b.style.setProperty('--p', p.toFixed(3)); b.classList.toggle('cd', cd > 0); b.classList.toggle('no', n !== undefined && n <= 0); b.classList.toggle('on', ui.sup === k);
       b.querySelector('u').textContent = n === undefined ? '' : String(n); b.querySelector('u').hidden = n === undefined;

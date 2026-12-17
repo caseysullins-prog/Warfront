@@ -5,7 +5,7 @@ import { ledResult } from '../../core/sim.js';
 import { SUPPORT, alive, sqById } from './model.js';
 import { makeBattle } from './scenario.js';
 import { aiStep } from './ai.js';
-import { step, order, callArty, callAir, result } from './sim.js';
+import { step, order, callArty, callAir, result, supWhy } from './sim.js';
 import { passable } from './geo.js';
 import { initRender, resizeRender, draw, screenToWorld, worldToScreen, setFoe } from './render.js';
 import { HTML, CSS, resetHud, updateHud, drawMini, mmToWorld, showReport } from './hud.js';
@@ -44,9 +44,9 @@ function mount() {
     else ui.om = ui.om === k ? null : k;
   });
   $('#tsup').addEventListener('click', e => {
-    const b = e.target.closest('[data-s]'); if (!b || !T || ui.deploy || T.end) return; const k = b.dataset.s, sp = T.sup.A;
+    const b = e.target.closest('[data-s]'); if (!b || !T || ui.deploy || T.end) return; const k = b.dataset.s;
     if (ui.sup === k) return cancel();
-    if ((sp[k] || 0) > 0 || (sp.n && sp.n[k] <= 0)) return note(sp.n && sp.n[k] <= 0 ? 'No ' + (b.querySelector('small')?.textContent || k) + ' left' : 'Not ready');
+    const why = supWhy(T, 'A', k); if (why) return note(why);
     ui.sup = k; ui.ret = null; root.classList.add('tgt'); hint();
   });
   $('#tfire').onclick = fire; $('#tcan').onclick = cancel;
@@ -218,4 +218,4 @@ function place(s, x, y) {
   s.lx = x; s.ly = y;
 }
 
-window.__tac = { get: () => T, start: startTac, order: (ids, o) => order(T, ids, o) };
+window.__tac = { get: () => T, start: startTac, order: (ids, o) => order(T, ids, o), sup: (k, x, y) => k === 'air' ? callAir(T, 'A', x, y) : callArty(T, 'A', k, x, y) };

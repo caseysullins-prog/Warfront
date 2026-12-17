@@ -187,8 +187,8 @@ function coverSpot(x, y, rad, veh) {
 }
 
 // ---------- forces ----------
-function plan(comp, foeTanks) { // ground squads: <= 8, and <= 10 together with the air assets
-  const cap = Math.min(8, 10 - Math.min(2, Math.round(comp.heli || 0)) - ((comp.drone || 0) > 0 ? 1 : 0));
+function plan(comp, foeTanks, cap0 = 8) { // ground squads: <= cap0 (8), and <= 10 together with the air assets
+  const cap = Math.min(cap0, 10 - Math.min(2, Math.round(comp.heli || 0)) - ((comp.drone || 0) > 0 ? 1 : 0));
   const inf = comp.inf || 0, L = [];
   const nr = clamp(Math.round(inf / 4), 2, 5); for (let k = 0; k < nr; k++) L.push('rifle');
   if (inf >= 8) L.push('mg');
@@ -198,7 +198,7 @@ function plan(comp, foeTanks) { // ground squads: <= 8, and <= 10 together with 
   if (inf >= 16) L.push('ifv');
   if (inf >= 22) L.push('sniper');
   for (const k of ['sniper', 'ifv', 'mortar', 'rifle', 'tank']) while (L.length > cap && L.includes(k) && (k !== 'rifle' || L.filter(x => x === 'rifle').length > 2)) L.splice(L.lastIndexOf(k), 1);
-  while (L.length < 4) L.splice(nr, 0, 'rifle');
+  while (L.length < Math.max(4, cap)) L.splice(nr, 0, 'rifle'); // fill up to the force size the strength buys
   return L;
 }
 const IFV = { euro: 'Puma', gulf: 'Tulpar', east: 'ZBD-04A', south: 'Guarani', afr: 'Ratel' };
@@ -279,8 +279,11 @@ export function makeBattle(o) {
   const pact = MODE.kit === 'pact', A = o.A || 10, D = o.D || 10;
   // enemy support scales with how much it outnumbers us, not just its size (so even fights get comparable artillery)
   const big = D >= A * 1.4, pc = o.comp || { inf: A, tank: A >= 12 ? A / 12 : 0 };
-  const ec = o.ecomp || { inf: Math.max(6, D * 0.65), tank: D >= 10 ? D / 12 : 0, arty: D >= 15 && (big || R() < 0.35) ? (D >= A * 2 && D >= 40 ? 2 : 1) : 0, heli: D >= 30 && (big || R() < 0.4) ? Math.min(2, D / 40) : 0, drone: D >= 45 && (big || R() < 0.35) ? 1 : 0 };
-  const pk = plan(pc, ec.tank >= 1), ek = plan(ec, (pc.tank || 0) >= 1), fa = MODE.me && MODE.me.a && MODE.me, fe = o.foe && o.foe.a && o.foe, pn = names(pk, pact, fa), en = names(ek, !pact, fe);
+  const ec = o.ecomp || { inf: Math.max(6, D * 0.65), tank: D >= 10 ? D / 20 : 0, arty: D >= 15 && (big || R() < 0.35) ? (D >= A * 2 && D >= 40 ? 2 : 1) : 0, heli: D >= 30 && (big || R() < 0.4) ? Math.min(2, D / 40) : 0, drone: D >= 45 && (big || R() < 0.35) ? 1 : 0 };
+  // force size: up to 8 ground squads for big battles (fewer for skirmishes); the weaker side fields fewer, so a 2.5:1 edge plays like one
+  const n8 = clamp(Math.round(4 + Math.max(A, D) / 10), 4, 8), sq = r => clamp(Math.round(n8 * Math.min(1, r) ** 0.8), 4, n8);
+  const pa = o.mode === 'def' ? 0.8 : 1, pe = o.mode === 'def' ? 1 : 0.65, // the dug-in defender needs fewer squads to hold (the player's a few more)
+    pk = plan(pc, ec.tank >= 1, sq(A * pa / (D * pe))), ek = plan(ec, (pc.tank || 0) >= 1, sq(D * pe / (A * pa))), fa = MODE.me && MODE.me.a && MODE.me, fe = o.foe && o.foe.a && o.foe, pn = names(pk, pact, fa), en = names(ek, !pact, fe);
   const ev = D > A * 1.4 ? 1 : 0, defSide = T.mode === 'atk' ? 'E' : 'A';
   for (const ob of T.obj) { ob.own = defSide; ob.cap = defSide === 'A' ? 1 : -1; }
   if (defSide === 'E') { dig('E', ek, en, ev); deploy('A', pk, pn, 0); } else {
