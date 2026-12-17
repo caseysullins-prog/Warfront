@@ -3,7 +3,7 @@
 // No per-frame shadowBlur, everything outside the view is culled. Camera: screen = (world - T.cam) * T.cam.z.
 import { CS, TR, KIND, SUPPORT, rnd, terr } from './model.js';
 import { MODE } from '../../core/state.js';
-import { vehArt, manArt as manImg, heliArt as heliImg, droneArt } from './art.js';
+import { vehArt, manArt as manImg, heliArt as heliImg, droneArt, sheet, infSheet, rotorSheet, SPEC } from './art.js';
 import { rrect, poly, disc, oval, lgrad, rgrad, teamCol } from '../kit.js';
 
 const TAU = Math.PI * 2, SS = 6, MK = 1.6, VK = 1.25; // MK/VK: man / vehicle draw scale // sprite pixels per world unit
@@ -33,6 +33,36 @@ const BIO = {
     roof: ['#7a6a3a', '#8a7a44', '#6a4a30', '#5a6060'], flat: 0.2, wall: ['#5e5a48', '#9a9478'], hedge: ['#1e3e16', '#2e5a22', '#448032'], flr: '#7a6444', rub: ['#7a7466', '#9c9688', '#5a564a'] },
 };
 
+// ---- terrain textures (art/tac/terrain/*.webp), loaded lazily per biome; until all have settled (or if one fails) the procedural look is used ----
+const TXB = { temperate: { g: 'grass', g2: 'yard', rd: 'desert-road', rb: 'rubble', fd: 'field', cr: 'crater' }, urban: { g: 'yard', g2: 'paving', rd: 'asphalt', rb: 'rubble', fd: 'field', cr: 'crater' },
+  desert: { g: 'desert-ground', rd: 'desert-road', rb: 'desert-rubble', fd: 'field' }, snow: { g: 'snow-ground', rd: 'snow-road', rb: 'snow-rubble' },
+  jungle: { g: 'jungle-ground', rd: 'jungle-road', rb: 'jungle-rubble', fd: 'field', cr: 'crater' } };
+const TXI = {}, TXM = {}; let txWait = 0, txOn = false;
+const txSet = b => TXB[b] || TXB.temperate;
+function txReq(b) { // starts loading biome b's set; true once every image has loaded or failed
+  let all = 1;
+  for (const k of new Set([...Object.values(txSet(b)), 'water', 'hedge'])) {
+    let i = TXI[k];
+    if (!i) { i = TXI[k] = new Image(); i.st = 0; i.onload = () => { i.st = 1; txDone(); }; i.onerror = () => { i.st = 2; txDone(); }; i.src = 'art/tac/terrain/' + k + '.webp'; }
+    if (!i.st) all = 0;
+  }
+  return all;
+}
+function txDone() { if (txWait && txReq(bio)) { txWait = 0; dirty = 1; } }
+function txWrap(src, hz) { // cross-fade the tile's borders with a half-shifted copy of itself -> wraps without a seam along one axis
+  const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight, cv2 = () => { const q = document.createElement('canvas'); q.width = w; q.height = h; return q; };
+  const m = cv2(), s = cv2(), g = m.getContext('2d'), q = s.getContext('2d'); g.drawImage(src, 0, 0);
+  for (const d of [-0.5, 0.5]) q.drawImage(src, hz ? d * w : 0, hz ? 0 : d * h);
+  const gr = hz ? q.createLinearGradient(0, 0, w, 0) : q.createLinearGradient(0, 0, 0, h); [[0, 1], [0.3, 0], [0.7, 0], [1, 1]].forEach(([o, a]) => gr.addColorStop(o, `rgba(0,0,0,${a})`));
+  q.globalCompositeOperation = 'destination-in'; q.fillStyle = gr; q.fillRect(0, 0, w, h); g.drawImage(s, 0, 0); return m;
+}
+function txPat(k, ox, oy, s = 0.25, a = 0) { // repeating pattern of a texture made seamless, s world units per texture px
+  const i = TXI[k]; if (!k || !i || i.st !== 1) return null;
+  const m = TXM[k] || (TXM[k] = txWrap(txWrap(i, 1), 0));
+  const p = tx.createPattern(m, 'repeat'); p.setTransform(new DOMMatrix().translate(ox, oy).rotate(a).scale(s)); return p;
+}
+const txOv = (c, x, y, rx, ry, a, al) => { for (const k of [1, 0.8, 0.6]) { c.globalAlpha = al; oval(c, x, y, rx * k, ry * k, a); c.fill(); } }; // soft-edged blotch
+
 // ---- sprite cache ----
 function spr(key, w, h, fn, s = SS) {
   let c = SPR.get(key); if (c) return c;
@@ -45,6 +75,12 @@ function put(s, x, y, a = 0, k = 1, al = 1) { // sprite centred at world x,y rot
   cx.setTransform(co, si, -si, co, x * WZ + OX, y * WZ + OY); if (al !== 1) cx.globalAlpha = al;
   cx.drawImage(s, -s.w / 2, -s.h / 2, s.w, s.h); if (al !== 1) cx.globalAlpha = 1;
 }
+// one frame of an animation sheet centred at world x,y, rotated a, size = world units per cell; leaves the world transform set
+function frameAt(S, f, x, y, a, size, al = 1, src = S.i) {
+  const co = Math.cos(a) * WZ, si = Math.sin(a) * WZ, c = S.c; cx.setTransform(co, si, -si, co, x * WZ + OX, y * WZ + OY); if (al !== 1) cx.globalAlpha = al;
+  cx.drawImage(src, (f % S.col) * c, Math.floor(f / S.col) * c, c, c, -size / 2, -size / 2, size, size); if (al !== 1) cx.globalAlpha = 1; wt();
+}
+const fi = (S, t) => S.loop ? Math.floor(t / S.sec * S.n) % S.n : Math.min(S.n - 1, Math.max(0, Math.floor(t / S.sec * S.n)));
 function tint(s, key, col) {
   let c = SPR.get(key); if (c) return c;
   c = document.createElement('canvas'); c.width = s.width; c.height = s.height; c.w = s.w; c.h = s.h;
@@ -324,9 +360,11 @@ function paintTerrain(T) {
   if (!tc) { tc = document.createElement('canvas'); }
   TS = Math.min(2, Math.max(1, DPR)); tc.width = Math.ceil(W * TS); tc.height = Math.ceil(H * TS); tx = tc.getContext('2d'); tx.setTransform(TS, 0, 0, TS, 0, 0);
   const c = tx, at = (i, j) => (i < 0 || j < 0 || i >= gw || j >= gh ? -1 : T.c[j * gw + i]);
-  c.fillStyle = B.g; c.fillRect(0, 0, W, H);
-  for (let i = 0; i < 1500; i++) { c.globalAlpha = 0.18 + R() * 0.2; c.fillStyle = B.bl[i % B.bl.length]; oval(c, R() * W, R() * H, 10 + R() * 40, 6 + R() * 24, R() * 3); c.fill(); }
-  c.globalAlpha = 0.5; for (let i = 0; i < 9000; i++) { c.fillStyle = B.sp[i % 3]; c.fillRect(R() * W, R() * H, 0.6 + R() * 1.1, 0.6 + R() * 1.1); }
+  const tok = txReq(bio), X = txSet(bio), pt = (k, s, a) => tok ? txPat(k, R() * 400, R() * 400, s, a) : null; txWait = !tok; txOn = tok;
+  const gp = pt(X.g); c.fillStyle = gp || B.g; c.fillRect(0, 0, W, H);
+  if (gp) { c.fillStyle = pt(X.g2 || X.g, 0.25, 90); for (let i = 0; i < W * H / 9000; i++) txOv(c, R() * W, R() * H, 25 + R() * 50, 15 + R() * 30, R() * 3, X.g2 ? 0.22 : 0.3); } // break up repetition
+  for (let i = 0; i < 1500; i++) { c.globalAlpha = (0.18 + R() * 0.2) * (gp ? 0.45 : 1); c.fillStyle = B.bl[i % B.bl.length]; oval(c, R() * W, R() * H, 10 + R() * 40, 6 + R() * 24, R() * 3); c.fill(); }
+  c.globalAlpha = gp ? 0.25 : 0.5; for (let i = 0; i < 9000; i++) { c.fillStyle = B.sp[i % 3]; c.fillRect(R() * W, R() * H, 0.6 + R() * 1.1, 0.6 + R() * 1.1); }
   if (bio === 'urban') { c.globalAlpha = 0.12; c.strokeStyle = '#2a2c28'; c.lineWidth = 0.5; for (let i = 0; i < 260; i++) { const x = R() * W, y = R() * H, l = 6 + R() * 20; c.beginPath(); c.moveTo(x, y); c.lineTo(x + l * (R() - 0.5), y + l * (R() - 0.5)); c.stroke(); } }
   c.globalAlpha = 1;
   // network of cells: strokes between centres of neighbouring matching cells -> organic blobs
@@ -341,8 +379,10 @@ function paintTerrain(T) {
   };
   const each = (code, fn) => { for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) if (at(i, j) === code) fn(i, j, i * CS, j * CS); };
   // fields (patchwork of crops with rows)
+  const fp = [0, 1].map(h => pt(X.fd, 0.22, h * 90));
   each(TR.FIELD, (i, j, x, y) => {
     const p = ((i / 6 | 0) * 7 + (j / 5 | 0) * 3) % 3, [f0, f1] = B.field[p], hor = ((i / 6 | 0) + (j / 5 | 0)) & 1;
+    if (fp[0]) { c.fillStyle = fp[hor]; c.fillRect(x, y, CS, CS); c.globalAlpha = 0.4; c.fillStyle = f0; c.fillRect(x, y, CS, CS); c.globalAlpha = 1; return; } // crop texture, tinted per patch
     c.fillStyle = f0; c.fillRect(x, y, CS, CS); c.strokeStyle = f1; c.lineWidth = 1.1; c.beginPath();
     for (let k = 1.5; k < CS; k += 3.3) { if (hor) { c.moveTo(x, y + k); c.lineTo(x + CS, y + k); } else { c.moveTo(x + k, y); c.lineTo(x + k, y + CS); } } c.stroke();
     c.fillStyle = 'rgba(0,0,0,.08)'; for (let k = 0; k < 4; k++) c.fillRect(x + R() * CS, y + R() * CS, 1.5, 1.5);
@@ -351,12 +391,13 @@ function paintTerrain(T) {
   net([TR.TREES], CS * 1.6, B.floor, 0, 0, 0.55); net([TR.TREES], CS * 1.1, B.floor, 0, 0, 0.8);
   // water: bank, deep edge, body, glints
   const wd = [TR.WATER];
-  net(wd, CS * 2.1, B.water[0], 0, 0, 0.7); net(wd, CS * 1.7, B.water[0]); net(wd, CS * 1.42, B.water[1]); net(wd, CS * 1.05, B.water[2]); net(wd, CS * 0.45, B.water[3], 0, 0, 0.18);
+  net(wd, CS * 2.1, B.water[0], 0, 0, 0.7); net(wd, CS * 1.7, B.water[0]); net(wd, CS * 1.42, B.water[1]); net(wd, CS * 1.05, B.water[2]); { const wp = pt('water', 0.2); if (wp) { net(wd, CS * 1.2, wp, 0, 0, 0.85); net(wd, CS * 0.9, B.water[2], 0, 0, 0.25); } } net(wd, CS * 0.45, B.water[3], 0, 0, 0.18);
   each(TR.WATER, (i, j, x, y) => { c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 0.6; for (let k = 0; k < 2; k++) { const a = x + R() * CS, b = y + R() * CS; c.beginPath(); c.moveTo(a, b); c.quadraticCurveTo(a + 3, b - 1, a + 6, b); c.stroke(); } });
   // roads
   const rd = [TR.ROAD];
   if (bio === 'urban') net(rd, CS * 1.8, '#8c8a84'); // kerb / pavement
   net(rd, CS * 1.55, B.road[0]); net(rd, CS * 1.28, B.road[1]);
+  { const rp = pt(X.rd); if (rp) { net(rd, CS * 1.28, rp, 0, 0, 0.75); net(rd, CS * 0.8, pt(X.rd, 0.25, 90), 0, 0, 0.35); } } // road surface texture
   each(TR.ROAD, (i, j, x, y) => { c.fillStyle = 'rgba(0,0,0,.12)'; for (let k = 0; k < 6; k++) c.fillRect(x + R() * CS, y + R() * CS, 1 + R() * 1.5, 1); c.fillStyle = 'rgba(255,255,255,.07)'; for (let k = 0; k < 4; k++) c.fillRect(x + R() * CS, y + R() * CS, 1.2, 1.2); });
   const rr = (a, b) => a === TR.ROAD; // ruts along road centrelines (or lane marks on asphalt)
   c.strokeStyle = bio === 'urban' ? 'rgba(230,220,170,.55)' : B.road[2]; c.lineWidth = bio === 'urban' ? 0.9 : 1.6; c.lineCap = 'butt';
@@ -402,7 +443,7 @@ function paintTerrain(T) {
     c.imageSmoothingEnabled = true; c.drawImage(hc, 0, 0, iw * s, ih * s);
   }
   // hedges, walls
-  net([TR.HEDGE], 8, 'rgba(0,0,0,.3)', 2, 3); net([TR.HEDGE], 7, B.hedge[0]); net([TR.HEDGE], 4.5, B.hedge[1]);
+  net([TR.HEDGE], 8, 'rgba(0,0,0,.3)', 2, 3); net([TR.HEDGE], 7, B.hedge[0]); net([TR.HEDGE], 4.5, B.hedge[1]); { const hp = pt('hedge', 0.12); if (hp) net([TR.HEDGE], 6, hp, 0, 0, 0.85); }
   each(TR.HEDGE, (i, j, x, y) => { for (let k = 0; k < 5; k++) { c.fillStyle = k & 1 ? B.hedge[2] : B.hedge[1]; disc(c, x + CS / 2 + (R() - 0.5) * CS, y + CS / 2 + (R() - 0.5) * CS * 0.6, 1.6 + R() * 1.6); c.fill(); } });
   net([TR.WALL], 4.6, 'rgba(0,0,0,.35)', 1.5, 2); net([TR.WALL], 4, B.wall[0]); net([TR.WALL], 2.4, B.wall[1]);
   each(TR.WALL, (i, j, x, y) => { c.fillStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 6; k++) c.fillRect(x + R() * CS, y + R() * CS, 0.5, 1.2); });
@@ -435,7 +476,13 @@ function paintTerrain(T) {
   dirty = 0; cacheT = T; cSnap = T.c.slice();
 }
 function crater(x, y, r) {
-  const c = tx;
+  const c = tx, k = txOn && txSet(bio).cr, i = k && TXI[k];
+  if (i && i.st === 1) { // texture crater, feathered into the ground
+    let m = TXM['~' + k];
+    if (!m) { const s = i.naturalWidth; m = TXM['~' + k] = document.createElement('canvas'); m.width = m.height = s; const g = m.getContext('2d'); g.drawImage(i, 0, 0, s, s); g.globalCompositeOperation = 'destination-in';
+      g.fillStyle = rgrad(g, s / 2, s / 2, s / 2, 'rgba(0,0,0,1)', 'rgba(0,0,0,.8)', 'rgba(0,0,0,0)'); g.fillRect(0, 0, s, s); }
+    const d = r * 4.2, a = fr(x * 0.7 + y) * TAU; c.save(); c.translate(x, y); c.rotate(a); c.drawImage(m, -d / 2, -d / 2, d, d); c.restore(); return;
+  }
   c.fillStyle = 'rgba(40,30,20,.28)'; disc(c, x, y, r * 1.7); c.fill();
   c.fillStyle = rgrad(c, x + r * 0.2, y + r * 0.25, r, 'rgba(24,18,12,.9)', 'rgba(50,38,26,.85)', 'rgba(110,92,66,.7)'); disc(c, x, y, r); c.fill();
   c.strokeStyle = 'rgba(160,140,108,.5)'; c.lineWidth = r * 0.22; c.beginPath(); c.arc(x, y, r * 0.95, Math.PI * 0.9, Math.PI * 1.9); c.stroke();
@@ -443,6 +490,8 @@ function crater(x, y, r) {
 }
 function rubble(x, y, r, B, R) {
   const c = tx; c.fillStyle = 'rgba(0,0,0,.25)'; disc(c, x + 1, y + 1.5, r); c.fill();
+  const p = txOn && txPat(txSet(bio).rb, x + fr(x) * 99, y + fr(y) * 99, 0.2, fr(x + y) * 360);
+  if (p) { c.fillStyle = p; for (const [k, a] of [[1.15, 0.35], [1, 0.6], [0.85, 1]]) { c.globalAlpha = a; disc(c, x, y, r * k); c.fill(); } c.globalAlpha = 1; return; } // rubble texture, soft rim
   c.fillStyle = B.rub[2]; disc(c, x, y, r * 0.85); c.fill();
   for (let i = 0; i < 14; i++) { const a = R() * TAU, d = R() * r * 0.9, s = 1 + R() * 2.6; c.fillStyle = B.rub[i % 3]; c.save(); c.translate(x + Math.cos(a) * d, y + Math.sin(a) * d); c.rotate(R() * 3); c.fillRect(-s / 2, -s / 3, s, s * 0.66); c.restore(); }
   c.strokeStyle = '#3a2e22'; c.lineWidth = 0.6; for (let i = 0; i < 3; i++) { const a = R() * TAU; c.beginPath(); c.moveTo(x + Math.cos(a) * r * 0.2, y + Math.sin(a) * r * 0.2); c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); c.stroke(); }
@@ -584,10 +633,28 @@ function man(T, s, m, i, prone) {
   const pr = prone || (r.still > 20 && COVER.has(terr(T, m.x, m.y))), pose = pr ? 'prone' : m.fire > 0 || (r.still > 20 && s.tgt != null) ? 'kn' : 'ok';
   const walk = pose === 'ok' && mv > 0.01, lift = pr ? 0.3 : 1 + (walk ? Math.abs(Math.sin(r.ph * Math.PI)) * 0.5 : 0);
   r.pr = pr;
-  const im = manImg(armyOf(s.side), wpOf(s, i), pr);
-  if (im) { const q = m.a + TAU / 4 + (walk ? Math.sin(r.ph * Math.PI) * 0.07 : 0); put(tint(im, 'S' + im.src, SHC), m.x + SUN[0] * 1.2, m.y + SUN[1] * 1.2, q, MK, 0.3); put(im, m.x, m.y - lift, q, MK); }
-  else put(manSpr(s.side, pose, wpOf(s, i), walk ? Math.floor(r.ph) & 1 : 0), m.x, m.y - lift, m.a, MK);
-  if (m.fire > 0) { const d = (pr ? 9 : wpOf(s, i) === 'mo' ? 7 : 8) * MK, fx = m.x + Math.cos(m.a) * d, fy = m.y - lift + Math.sin(m.a) * d, k = s.kind === 'mg' && i === 0 ? 1.3 : 0.8; flash(fx, fy, (3 + m.fire * 3) * k, m.a); }
+  const ar = armyOf(s.side), wp = wpOf(s, i), mf = m.fire || 0; if (mf > (r.lf || 0) + 0.01) r.ft = rt; r.lf = mf; // a new shot starts the fire clip
+  const st = r.ft != null ? rt - r.ft : 9, im = manImg(ar, wp, pr), y = m.y - lift, ph = hash(i * 7 + 3, s.id * 13); // ph: per-soldier phase offset
+  const SA = !pr && wp === 'r' && infSheet(ar, st < 0.24 ? 'fire' : walk ? 'advance' : 'brace');
+  if (SA) { // animated rifleman: walk by distance moved, idle brace, 8-frame fire clip on each shot
+    const q = m.a + TAU / 4, f = st < 0.24 ? fi(SA, st) : walk ? Math.floor((r.ph + ph * 2) * 8) % 16 : fi(SA, rt + ph * 2.4), z = 24 * MK;
+    frameAt(SA, f, m.x + SUN[0] * 1.2, m.y + SUN[1] * 1.2, q, z, 0.3, tint(SA.i, 'S' + SA.i.src, SHC)); frameAt(SA, f, m.x, y, q, z);
+    const FL = st < 0.15 && sheet('flash');
+    if (FL) { const c = Math.cos(q), n = Math.sin(q), lx = 0.035 * z, ly = -0.44 * z; frameAt(FL, fi(FL, st), m.x + lx * c - ly * n, y + lx * n + ly * c, q, 9 * MK); }
+    else if (m.fire > 0) flash(m.x + Math.cos(m.a) * 8 * MK, y + Math.sin(m.a) * 8 * MK, (3 + m.fire * 3) * 0.8, m.a);
+    return;
+  }
+  if (im) { const q = m.a + TAU / 4 + (walk ? Math.sin(r.ph * Math.PI) * 0.07 : 0); put(tint(im, 'S' + im.src, SHC), m.x + SUN[0] * 1.2, m.y + SUN[1] * 1.2, q, MK, 0.3); put(im, m.x, y, q, MK);
+    const sp = SPEC[pr ? 'prone' : wp], SO = sp && st < 1 && sheet(sp[0]);
+    if (SO && st < SO.sec) { // specialist shot overlay at the weapon (the AT one is the launcher's back-blast)
+      const c = Math.cos(q), n = Math.sin(q), lx = (sp[1] - 0.5) * im.w * MK, ly = (wp === 'at' && !pr ? 0 : sp[2] - 0.5) * im.h * MK;
+      frameAt(SO, fi(SO, st), m.x + lx * c - ly * n, y + lx * n + ly * c, q, sp[3] / 112 * im.h * MK);
+      if (wp === 'at' && !pr && m.fire > 0) flash(m.x + Math.cos(m.a) * 8 * MK, y + Math.sin(m.a) * 8 * MK, (3 + m.fire * 3) * 0.8, m.a);
+      return;
+    }
+  }
+  else put(manSpr(s.side, pose, wp, walk ? Math.floor(r.ph) & 1 : 0), m.x, y, m.a, MK);
+  if (m.fire > 0) { const d = (pr ? 9 : wp === 'mo' ? 7 : 8) * MK, fx = m.x + Math.cos(m.a) * d, fy = y + Math.sin(m.a) * d, k = s.kind === 'mg' && i === 0 ? 1.3 : 0.8; flash(fx, fy, (3 + m.fire * 3) * k, m.a); }
 }
 function body(T, s, m) {
   let r = mem.get(m); if (!r) mem.set(m, r = { px: m.x, py: m.y, ph: 0 });
@@ -671,7 +738,9 @@ function drawHeli(T, s, z) {
   if (H) put(tint(H.i, 'S' + H.i.src, SHC), sx, sy, q, sk, 0.3); else put(tint(hs, 'SH' + f.k, SHC), sx, sy, a, sk, 0.3);
   wt(); disc(cx, sx + Math.cos(a) * 2.5, sy + Math.sin(a) * 2.5, 19); cx.fillStyle = 'rgba(18,26,42,.1)'; cx.fill();
   if (H) put(H.i, v.x, y, q, sk); else put(hs, v.x, y, a, sk);
-  rotor(v.x + Math.cos(a) * hb, y + Math.sin(a) * hb, a, sk, ra, ka);
+  const RS = H && rotorSheet(f.a); // blade sheet: one loop = one blade interval at 34 rad/s, so the angle picks the frame
+  if (RS) { const iv = 34 * RS.sec; frameAt(RS, Math.floor((((ra % iv) + iv) % iv) / iv * RS.n) % RS.n, v.x + Math.cos(a) * hb, y + Math.sin(a) * hb, q, (ka ? 1.13 : 1.04) * 46 * sk); }
+  else rotor(v.x + Math.cos(a) * hb, y + Math.sin(a) * hb, a, sk, ra, ka);
   wt(); if (v.fire > 0) flash(v.x + Math.cos(a) * 16 * sk, y + Math.sin(a) * 16 * sk, 5 * (0.6 + v.fire * 3), a);
 }
 function drawDrone(T, s, z) {
@@ -718,6 +787,7 @@ function wreckFire(T) {
   for (const w of T.wrecks || []) {
     if (!vis(w.x, w.y, 120)) continue; const burn = w.burn ?? 1; if (!burn) continue; const sd = w.x * 0.1 + w.y;
     for (let i = 0; i < 7; i++) { const p = (rt * 0.16 + i / 7 + fr(sd + i) * 0.1) % 1, rr = 5 + p * 22; cx.globalAlpha = (1 - p) * 0.75 * Math.min(1, p * 6); cx.drawImage(dk, w.x - rr + p * 36 + Math.sin(p * 5 + i) * 3, w.y - 4 - rr - p * 70, rr * 2, rr * 2); }
+    const FM = sheet('flame'); if (FM) { cx.globalAlpha = 1; frameAt(FM, Math.floor((rt / FM.sec + fr(sd)) * FM.n) % FM.n, w.x, w.y - 5, 0, 18); continue; }
     const s = 6 + Math.sin(rt * 23 + w.x) * 1.4 + Math.sin(rt * 37) * 1.1; cx.globalAlpha = 0.95; cx.globalCompositeOperation = 'lighter';
     cx.drawImage(fire, w.x - s, w.y - 3 - s * 1.2, s * 2, s * 2); cx.drawImage(fire, w.x + 3 - s * 0.6, w.y - 6 - s * 0.6, s * 1.2, s * 1.2);
     cx.globalCompositeOperation = 'source-over';
@@ -739,6 +809,8 @@ function effects(T, z) {
   // pass 1: smoke / dust (normal blending)
   for (const e of fx) {
     const p = 1 - e.life / (e.l0 || 1), s = e.s || 1; if (e.k === 'plane') { plane(e, p); continue; } if (!vis(e.x, e.y, 80)) continue;
+    const SK = sheet(e.k === 'boom' ? 'impact' : e.k === 'hit' ? 'splash' : e.k === 'smoke' || e.k === 'dust' ? e.k : '');
+    if (SK) { frameAt(SK, Math.min(SK.n - 1, Math.floor(p * SK.n)), e.x, e.y, hash(e.x, e.y) * TAU, (e.k === 'boom' ? 5.2 : e.k === 'hit' ? 10 : e.k === 'dust' ? 14 : 5) * s); continue; } // sheet art; code-drawn below as fallback
     if (e.k === 'smoke' || e.k === 'dust' || e.k === 'hit') { const r = (e.k === 'hit' ? 3 : e.k === 'dust' ? 3 : 1) * s * (0.6 + p * 0.9); cx.globalAlpha = (1 - p) * (e.k === 'smoke' ? 0.65 : 0.55); cx.drawImage(e.k === 'smoke' ? sm : du, e.x - r, e.y - r - p * 6, r * 2, r * 2); }
     else if (e.k === 'boom') { const R = 1.25 * s, h = hash(e.x, e.y);
       for (let i = 0; i < 6; i++) { const a = (h + i / 6) * TAU, d = R * (0.3 + p * 1.1), r = R * (0.55 + p * 1.0); cx.globalAlpha = (1 - p) * 0.85 * Math.min(1, p * 6); cx.drawImage(bd, e.x + Math.cos(a) * d - r, e.y + Math.sin(a) * d * 0.7 - r, r * 2, r * 2); }

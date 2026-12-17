@@ -26,3 +26,14 @@ export const manArt = (a, wp, prone) => { const i = img(a, prone ? 'prone' : MAN
 const HUB = { us: 0.376, ip: 0.404, euro: 0.419, east: 0.398, gulf: 0.391, south: 0.515, afr: 0.4 };
 export function heliArt(a) { const i = img(a, 'heli'); return i && { i: sized(i, 46 / i.naturalHeight), hub: (0.5 - (HUB[ID(a)] ?? 0.4)) * 46 }; }
 export const droneArt = a => { const i = img(a, 'drone'); return i && sized(i, 34 / i.naturalWidth); };
+// Animation sheets (art/tac/anim): [cell px, frames, columns, seconds, loop]. Frames read left to right, then down.
+const SH = {"us-advance":[160,16,4,0.64,1],"us-brace":[160,8,4,2.4,1],"us-fire":[160,8,4,0.24,0],"ip-advance":[160,16,4,0.64,1],"ip-brace":[160,8,4,2.4,1],"ip-fire":[160,8,4,0.24,0],"euro-advance":[160,16,4,0.64,1],"euro-brace":[160,8,4,2.4,1],"euro-fire":[160,8,4,0.24,0],"east-advance":[160,16,4,0.64,1],"east-brace":[160,8,4,2.4,1],"east-fire":[160,8,4,0.24,0],"gulf-advance":[160,16,4,0.64,1],"gulf-brace":[160,8,4,2.4,1],"gulf-fire":[160,8,4,0.24,0],"south-advance":[160,16,4,0.64,1],"south-brace":[160,8,4,2.4,1],"south-fire":[160,8,4,0.24,0],"afr-advance":[160,16,4,0.64,1],"afr-brace":[160,8,4,2.4,1],"afr-fire":[160,8,4,0.24,0],"rotor-four":[224,16,4,0.0462,1],"rotor-coaxial":[224,16,4,0.0616,1],"rotor-three":[224,16,4,0.0616,1],"rotor-five":[224,16,4,0.037,1],"impact":[160,24,6,1,0],"dust":[160,24,6,1.2,0],"flash":[160,8,4,0.15,0],"smoke":[160,24,6,2,0],"flame":[160,24,6,0.8,1],"splash":[160,24,6,0.8,0],"mg-shot":[192,16,4,0.25,0],"sniper-shot":[192,16,4,0.48,0],"at-shot":[192,16,4,0.8,0],"mortar-shot":[192,16,4,0.8,0],"prone-shot":[192,16,4,0.32,0]};
+export function sheet(name) {
+  const m = SH[name]; if (!m) return null; const i = img('anim', name); if (!i) return null;
+  return { i, c: m[0], n: m[1], col: m[2], sec: m[3], loop: m[4] };
+}
+export const infSheet = (a, st) => sheet(ID(a) + '-' + st); // st: advance | brace | fire
+export const ROTOR = { us: 'rotor-four', ip: 'rotor-coaxial', euro: 'rotor-four', east: 'rotor-five', gulf: 'rotor-five', south: 'rotor-three', afr: 'rotor-four' };
+export const rotorSheet = a => sheet(ROTOR[ID(a)] || 'rotor-four');
+// specialist shot overlays: muzzle (normalised in the static body image), flash size per 112 px of body height
+export const SPEC = { mg: ['mg-shot', 0.57, 0.04, 45], sn: ['sniper-shot', 0.55, 0.04, 54], at: ['at-shot', 0.65, 0.08, 76], mo: ['mortar-shot', 0.64, 0.115, 86], prone: ['prone-shot', 0.55, 0.04, 44] };
