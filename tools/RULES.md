@@ -1,0 +1,6 @@
+# Shared rules for Warfront agents
+Repo /home/user/warfront (vanilla JS ES modules, `node tools/build.mjs` bundles src/ into index.html). Do NOT commit, do NOT publish, do NOT edit tools/RULES.md.
+Coding rule (from the owner): before writing new code, look for what the project already has. Prefer deleting unnecessary code, reusing an existing function, or changing config. Write the smallest change that solves the problem, test it, skip unrelated refactors.
+Game rules: phone-first (44px taps, no hover-only), no alert/confirm, localStorage in try/catch, no emoji, Iron Pact is fictional (never name real governments as villains), USA always blue #4a90e2, Iron Pact red #e0513b. Owner's balance wishes (updated): the USA should feel strong but must NOT steamroll; weaker factions can win but it must not come easy.
+Tests (Playwright: NODE_PATH=$(npm root -g)): `node tools/tac-test.mjs /tmp/claude-0/s/752126119002/scratchpad/bt` (battles, ~1 min), `node tools/smoke.mjs /tmp/claude-0/s/752126119002/scratchpad/sm` (whole game, 5+ min, must end with "errs": []). Run both before you finish.
+Tokens matter: read only the parts of files you need (grep first), few screenshots, short final reply (max 15 lines: what you changed, before/after numbers, anything left).

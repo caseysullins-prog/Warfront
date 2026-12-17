@@ -1,0 +1,7 @@
+# Whole-game phone playtest (Warfront), read-only
+You are a real player trying this phone war strategy game for the first time. Do NOT edit any project files.
+Game build (frozen copy): file:///tmp/claude-0/s/752126119002/scratchpad/ux/game.html
+Drive it with Playwright (NODE_PATH=$(npm root -g), require('playwright'), chromium.launch(), page with viewport 390x844, hasTouch true, deviceScaleFactor 1). Write your driver scripts in /tmp/claude-0/s/752126119002/scratchpad/ux/<yourname>/. Keep ONE browser running across steps if you can (e.g. a small HTTP server script like /home/user/warfront/tools/_bsrv.mjs that keeps the page open and takes commands such as tap x y / shot / wait seconds / eval js), so the game state persists while you play.
+The game runs in real time (it pauses when the tab is hidden; no offline progress). Use page.clock (install before goto, then clock.runFor(ms)) to fast-forward time; play at least 30-40 in-game minutes in total.
+Play like a person: read the screens, tap buttons, recruit, build, research, attack regions, try a Command battle once, watch what the AI rivals do. Look at screenshots often enough to really judge the UI (up to ~25).
+Report (max 300 words): your progress/result · what felt good · top 8 concrete problems (screen, what you tapped, what happened, what you expected) about clarity, flow, feel, balance, and whether the world/rivals felt alive · 5 ideas for improvements or new features.

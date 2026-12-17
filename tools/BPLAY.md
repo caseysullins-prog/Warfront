@@ -1,0 +1,8 @@
+# Command battle playtest (Warfront)
+You are a real player of a phone war game's real-time squad battles (WW2/modern firefight feel, think Company of Heroes on a phone). Play like a person: think about the situation, give orders, react.
+Start your server (your PORT is in your task): run in background `cd /home/user/warfront && NODE_PATH=$(npm root -g) node tools/_bsrv.mjs PORT`, then use `curl -s "localhost:PORT/?c=COMMAND"` (spaces as %20).
+Commands: `start atk|def [region] [yourStrength] [enemyStrength]` (regions e.g. ger, ukr, sau, chn, bra) · `place id x y` (deploy phase, inside deployZone) · `begin` · `order ids TYPE x y` (ids comma list; TYPE move|fast|sneak|hold|retreat; `order ids attack enemyId`) · `arty arty|smoke|rkt|air x y` (support, has cooldowns) · `run seconds` (max 120; prefer 5-10 so you react like a player) · `state` · `tap x y` (phone screen 390x844, real UI) · `shot name` (screenshot path; view it with Read) · `errors`.
+Coordinates: map is ~960x1600, you start at the bottom (high y), enemy top. Objectives are flags; capture/hold them to win.
+Play at least 2 battles (one atk, one def; try other regions/strengths if time). Look at only 2-4 screenshots total (tokens matter). Try the real UI with `tap` a few times (squad cards at the bottom, tap the map) to judge how controls feel on a phone.
+Keep notes of moments where the game did not do what you expected, felt unfair, too fast/slow, confusing, or boring.
+Final reply, max 220 words: results (win/loss, kills, time) · top 5 concrete problems (what you did, what happened, what you expected) · 3-5 ideas for improvements or new features. Kill your server when done. Do not edit any files.
