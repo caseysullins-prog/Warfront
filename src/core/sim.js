@@ -382,18 +382,20 @@ export function opChoices() {
   return [a, b].map(o => { const n = o.type === 'led' ? Math.max(2, Math.ceil(o.n * 1.5)) : o.n > 1 ? Math.ceil(o.n * 1.5 / (o.type === 'kills' ? 5 : 1)) * (o.type === 'kills' ? 5 : 1) : 1;
     return { ...o, op: 1, n, txt: o.txt.replace(/\d+/, n).replace('battle you', 'battles you'), $: Math.round(o.$ * 3 * (o.type === 'rec' ? n / o.n : 1) / 50) * 50, xp: Math.round(o.xp * 1.5) }; });
 }
+// Order text with the unit name of the faction you play now (names change with the faction; saved text can be stale).
+export const otx = o => o.u ? `Recruit ${o.n} × ${U[o.u].n}` : o.txt;
 export function fillOrders() { while (G.S.ord.length < 3) G.S.ord.push(newOrder()); }
 export function prog(type, x, k) {
   const S = G.S;
   S.ord.forEach((o, i) => {
     if (o.type !== type || (o.k && o.k !== k) || (o.u && o.u !== k)) return;
     o.got += x; if (o.got < o.n) return;
-    S.f += o.$; gain(o.xp); log(`Order complete: ${o.txt} (+$${o.$}, +${o.xp} XP)`, 1); toast('Order complete: ' + o.txt);
+    S.f += o.$; gain(o.xp); log(`Order complete: ${otx(o)} (+$${o.$}, +${o.xp} XP)`, 1); toast('Order complete: ' + otx(o));
     emit('order:done', o); S.ord.splice(i, 1, newOrder(o.type));
   });
   const p = S.op; if (!p || p.type !== type || (p.k && p.k !== k) || (p.u && p.u !== k)) return;
   p.got += x; if (p.got < p.n) return;
-  S.op = null; S.f += p.$; gain(p.xp); log(`Operation complete: ${p.txt} (+$${p.$}, +${p.xp} XP)`, 1); toast('Operation complete: ' + p.txt); emit('order:done', p);
+  S.op = null; S.f += p.$; gain(p.xp); log(`Operation complete: ${otx(p)} (+$${p.$}, +${p.xp} XP)`, 1); toast('Operation complete: ' + otx(p)); emit('order:done', p);
 }
 
 // ---- main loop: one simulation step of dt seconds ----

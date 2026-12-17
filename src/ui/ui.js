@@ -1,7 +1,7 @@
 // DOM UI: HUD, region panel, base, recruit, orders, war log, toasts and in-page dialogs.
 import { G, U, UK, BL, ABL, RANKS, AB, RXP, TOTAL, HQ, CAPITAL, MODE, facN, FORT, NB, SPC, SPN, CONT, rank, upw, cnt, inc, fm, nm, cpow, front, busy, hops, save, ZERO,
   TECH, DOC, EXT, EXN, EXP, docOf, techName, uc, exCost, exRate, incOf, under } from '../core/state.js';
-import { A, reset, chance, abilityWhy, defb, techWhy, tcost, aiOf, aRank, stance, opChoices } from '../core/sim.js';
+import { A, reset, chance, abilityWhy, defb, techWhy, tcost, aiOf, aRank, stance, opChoices, otx } from '../core/sim.js';
 import { on, emit } from '../core/bus.js';
 import { startMini } from '../battle/battle.js';
 import { startTac } from '../battle/tac/index.js';
@@ -141,7 +141,7 @@ function research() {
 function orders() {
   const S = G.S, s = Math.ceil(S.sup);
   let h = `<div class="sup"><div><b>Supply drop</b><br><small class="mute">${s ? 'Next drop in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'Ready: about a minute of income'}</small></div><button class="btn ${s ? '' : 'gold'}" data-a="sup" ${s ? 'disabled' : ''}>${s ? 'Incoming' : 'Collect $' + fm(A.supplyAmt())}</button></div>`;
-  for (const o of S.op ? [S.op, ...S.ord] : S.ord) h += `<div class="ord${o.op ? ' op' : ''}">${o.op ? '<span class="ins">Operation</span>' : ''}<b>${o.txt}</b><div class="rw">Reward<em>$${fm(o.$)}</em><em>${o.xp} XP</em><span>${Math.min(o.got, o.n)} / ${o.n}</span></div><div class="bar"><i style="width:${Math.min(100, o.got / o.n * 100)}%"></i></div></div>`;
+  for (const o of S.op ? [S.op, ...S.ord] : S.ord) h += `<div class="ord${o.op ? ' op' : ''}">${o.op ? '<span class="ins">Operation</span>' : ''}<b>${otx(o)}</b><div class="rw">Reward<em>$${fm(o.$)}</em><em>${o.xp} XP</em><span>${Math.min(o.got, o.n)} / ${o.n}</span></div><div class="bar"><i style="width:${Math.min(100, o.got / o.n * 100)}%"></i></div></div>`;
   set($('#orders'), h);
 }
 
@@ -185,7 +185,7 @@ function promoted(r) {
     'Your buildings can go one level higher (up to 6)', 'All units +5% strength'];
   const ops = opChoices();
   modal(`<span class="ins">${AB[r]}</span><h2>Promoted</h2><p>You are now ${RANKS[r]}. Unlocked:</p><ul>${un.map(x => `<li>${x}</li>`).join('')}</ul><p class="lab">Choose your next operation${G.S.op ? ' (replaces the current one)' : ''}</p>`,
-    ops.map(o => [`${o.txt}<small>$${fm(o.$)} · ${o.xp} XP</small>`, () => { G.S.op = o; }, 'gold op']), 1);
+    ops.map(o => [`${otx(o)}<small>$${fm(o.$)} · ${o.xp} XP</small>`, () => { G.S.op = o; }, 'gold op']), 1);
 }
 
 let tt;
