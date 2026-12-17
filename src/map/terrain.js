@@ -50,6 +50,7 @@ export async function loadTerrain(world, paths, base = 'art/map/') {
   } catch (e) { console.warn('terrain art unavailable, using flat colours', e); }
 }
 
+// No clearRect: Safari ignores the clip for it and would wipe the neighbours. The tile is opaque, so drawing over is enough.
 function paint(k, L) {
   const b = BOX[k], lut = LUT[L], sh = SH.length / sw;
   const px = Math.max(0, Math.floor(b[0] * s) - 2), py = Math.max(0, Math.floor(b[1] * s) - 2);
@@ -61,7 +62,7 @@ function paint(k, L) {
   tg.putImageData(im, 0, 0);
   const g = TR.land.getContext('2d'), P = PATHS[k];
   g.save(); g.setTransform(s, 0, 0, s, 0, 0); g.clip(P, 'evenodd');
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(px, py, w, h); g.drawImage(tmp, 0, 0, w, h, px, py, w, h);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(tmp, 0, 0, w, h, px, py, w, h);
   g.setTransform(s, 0, 0, s, 0, 0); g.lineJoin = 'round'; // embossed rim: soft inner shadow, light from the top-left
   g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 7 * s; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.5; g.stroke(P);
   g.shadowColor = 'transparent'; g.shadowBlur = 0; g.lineWidth = 2.2;
