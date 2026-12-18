@@ -3,11 +3,11 @@ import { G, nm, MODE } from '../../core/state.js';
 import { emit } from '../../core/bus.js';
 import { ledResult, eForce } from '../../core/sim.js';
 import { SUPPORT, alive, sqById } from './model.js';
-import { makeBattle } from './scenario.js';
+import { makeBattle, stage, autoPlace, digTrench, fillTrench, trenchAt, canDig, moveSq } from './scenario.js';
 import { aiStep } from './ai.js';
 import { step, order, callArty, callAir, result, supWhy } from './sim.js';
 import { passable } from './geo.js';
-import { initRender, resizeRender, draw, screenToWorld, worldToScreen, setFoe } from './render.js';
+import { initRender, resizeRender, draw, screenToWorld, worldToScreen, setFoe, invalidateTerrain } from './render.js';
 import { HTML, CSS, resetHud, updateHud, drawMini, mmToWorld, showReport } from './hud.js';
 
 const ZMIN = 0.35, ZMAX = 2.2, cl = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -50,6 +50,16 @@ function mount() {
     ui.sup = k; ui.ret = null; root.classList.add('tgt'); hint();
   });
   $('#tfire').onclick = fire; $('#tcan').onclick = cancel;
+  $('#tauto').onclick = () => { if (!T || !T.pz) return; autoPlace(T); invalidateTerrain(); T.sel = []; note(`Squads placed, ${T.trn.list.length} trench${T.trn.list.length === 1 ? '' : 'es'} dug`); };
+  $('#tdig').onclick = () => {
+    if (!T || !T.trn) return; const s = T.sel.length === 1 && sqById(T, T.sel[0]), here = s && trenchAt(T, s), left = T.trn.max - T.trn.list.length;
+    if (!s) return note('Select an infantry squad first');
+    if (!canDig(s)) return note('Only infantry can dig trenches');
+    if (here) { fillTrench(T, here); invalidateTerrain(); return note('Trench filled in'); }
+    if (left <= 0) return note('No trenches left: move a squad onto one and fill it in');
+    if (!digTrench(T, s)) return note("Can't dig here: move the squad onto open ground");
+    invalidateTerrain(); note(left > 1 ? `Trench dug: ${left - 1} left` : 'Trench dug: that was the last one');
+  };
   $('#tstart').onclick = () => { if (!T) return; ui.deploy = false; T.paused = 0; T.sel = []; root.classList.remove('dep'); clamp(); banner(O.mode === 'atk' ? 'Attack' : 'Hold'); };
   $('#tfeed').addEventListener('click', e => { const d = e.target.closest('[data-x]'); if (d) center(+d.dataset.x, +d.dataset.y); });
   $('#tback').onclick = () => { T = null; root.hidden = true; G.paused = false; emit('change'); emit('mini:close'); };
@@ -63,8 +73,12 @@ export function startTac(o) {
   root.hidden = false; root.className = 'dep'; $('#tres').hidden = true; $('#tmm').classList.remove('off'); $('#tmmb').classList.add('on');
   resetHud(T, (o.mode === 'atk' ? 'Assault on ' : 'Defend ') + nm(o.reg));
   fit();
-  // open on our deployment zone at a readable zoom
-  const z = T.dz.A; T.cam.z = cl(Math.max(0.6, W / T.W * 1.5), ZMIN, ZMAX); center(z.x + z.w / 2, z.y + z.h / 2, H * 0.4);
+  const z = T.dz.A; $('#tdrow').hidden = !T.pz; $('#tdtx').innerHTML = T.pz ? DEFTX : ATKTX; ui.dl = '';
+  if (T.pz) { // defence: placement phase from the reserve band; open on the flags and the band
+    stage(T); invalidateTerrain();
+    const xs = T.obj.map(o => o.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    T.cam.z = cl(W / (x1 - x0 + 300), ZMIN, ZMAX); center((x0 + x1) / 2, (Math.min(...T.pz.map(r => r.y)) + z.y + 60) / 2, H * 0.4);
+  } else { T.cam.z = cl(Math.max(0.6, W / T.W * 1.5), ZMIN, ZMAX); center(z.x + z.w / 2, z.y + z.h / 2, H * 0.4); } // open on our deployment zone at a readable zoom
   emit('mini:start', o);
   const t = T; requestAnimationFrame(function f(now) { if (T !== t) return; frame(now); requestAnimationFrame(f); });
   return T;
@@ -98,6 +112,11 @@ function finish() {
 function overlay(now) {
   const a = screenToWorld(T, 0, 0), b = screenToWorld(T, W, H); ui.view = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
   if (ui.deploy) box($('#tdz'), T.dz.A);
+  if (ui.deploy && T.trn) { // trench button: what a tap would do for the selected squad
+    const s = T.sel.length === 1 && sqById(T, T.sel[0]), here = s && trenchAt(T, s), left = T.trn.max - T.trn.list.length;
+    const lab = (here ? 'Fill in trench' : `Dig trench · ${left} left`) + (s && canDig(s) && (here || left > 0) ? '' : ' ');
+    if (ui.dl !== lab) { ui.dl = lab; const b = $('#tdig'); b.textContent = lab.trim(); b.classList.toggle('off', lab.endsWith(' ')); }
+  }
   const m = ui.mark; if (m) { const p = worldToScreen(T, m.x, m.y); const e = $('#tmk'); e.style.left = p.x + 'px'; e.style.top = p.y + 'px'; if (now - m.t > 1000) ui.mark = null; }
   const r = $('#tret');
   if (ui.sup && ui.ret) {
@@ -108,6 +127,8 @@ function overlay(now) {
 }
 function box(el, z) { const p = worldToScreen(T, z.x, z.y), q = worldToScreen(T, z.x + z.w, z.y + z.h); Object.assign(el.style, { left: p.x + 'px', top: p.y + 'px', width: q.x - p.x + 'px', height: q.y - p.y + 'px' }); }
 function banner(t, c = '') { const b = $('#tban'); b.textContent = t; b.className = ''; void b.offsetWidth; b.className = 'go ' + c; }
+const ATKTX = '<b>Deploy</b>Drag squads inside the highlighted zone. Tap a squad, then the ground, to place it.',
+  DEFTX = '<b>Prepare the defence</b>Drag squads into the rings around your flags. Select infantry and dig a trench: troops in it are much harder to hit.';
 function note(t) { T.msgs.push({ t, side: 'N', life: 3 }); }
 function hint() { $('#thtx').textContent = ui.ret ? 'Adjust target' : 'Tap the target'; $('#tfire').disabled = !ui.ret; $('#tfire').textContent = ui.sup === 'smoke' ? 'Smoke' : 'Fire'; }
 function cancel() { ui.sup = null; ui.ret = null; root.classList.remove('tgt'); }
@@ -207,15 +228,13 @@ function give(t, x, y, tgt) {
   if (order(T, ids, { t, x, y, tgt }) && x !== undefined) mark(x, y, t);
 }
 function mark(x, y, k) { ui.mark = { x, y, t: performance.now() }; const e = $('#tmk'); e.className = ''; void e.offsetWidth; e.className = 'go ' + k; }
-// deploy: move a squad (bodies keep their formation) inside our zone onto passable ground
+// deploy: move a squad (bodies keep their formation) onto passable ground inside our zone, or (defending) the nearest flag ring
 function place(s, x, y) {
-  const z = T.dz.A; x = cl(x, z.x + 12, z.x + z.w - 12); y = cl(y, z.y + 12, z.y + z.h - 12);
+  const z = T.dz.A, c = [[cl(x, z.x + 12, z.x + z.w - 12), cl(y, z.y + 12, z.y + z.h - 12)]];
+  for (const r of T.pz || []) { const d = Math.hypot(x - r.x, y - r.y), k = d > r.r - 10 ? (r.r - 10) / d : 1; c.push([r.x + (x - r.x) * k, r.y + (y - r.y) * k]); }
+  [x, y] = c.reduce((b, p) => Math.hypot(p[0] - x, p[1] - y) < Math.hypot(b[0] - x, b[1] - y) ? p : b);
   if (!passable(T, x, y, !!s.veh)) return;
-  const dx = x - s.x, dy = y - s.y; s.x = x; s.y = y;
-  for (const m of s.men) { m.x += dx; m.y += dy; }
-  if (s.veh) { s.veh.x += dx; s.veh.y += dy; }
-  if (s.ord) { s.ord.x = x; s.ord.y = y; s.ord.path = []; }
-  s.lx = x; s.ly = y;
+  moveSq(s, x, y);
 }
 
 window.__tac = { get: () => T, start: startTac, order: (ids, o) => order(T, ids, o), sup: (k, x, y) => k === 'air' ? callAir(T, 'A', x, y) : callArty(T, 'A', k, x, y) };

@@ -1,6 +1,7 @@
 // COMMAND BATTLE scenario: procedural battlefield (5 templates x 5 biomes) + both forces, dug-in defender. makeBattle(o) -> T (see model.js).
 import { CS, MAP_W, MAP_H, TR, TERR, KIND, SUPPORT, rnd } from './model.js';
 import { MODE } from '../../core/state.js';
+import { passable } from './geo.js';
 
 const BIO = {};
 for (const [b, ks] of Object.entries({ desert: 'sah maf egy sau lev irn afp', snow: 'sib rfe sca ala cnw mng', urban: 'use uk ger fra mos chn kor ind', jungle: 'bra con sea ins cam col' })) for (const k of ks.split(' ')) BIO[k] = b;
@@ -247,8 +248,8 @@ function dig(side, kinds, nm, vet) {
     else { const q = ob[ri(0, 2)]; x = q.x + (R() - 0.5) * 100; y = q.y - fy * 90; }
     y = clamp(y, 260, T.H - 260);
     const v = !!KIND[k].veh, [sx, sy] = coverSpot(x, y, v ? 80 : 60, v), s = squad(side, k, nm[n], sx, sy, a, vet);
-    s.dug = 1;
-    if (!v && k !== 'mortar' && k !== 'sniper') { // sandbag arc + wire
+    s.dug = 1; if (side === 'A') { s.ax = sx; s.ay = sy; } // the player's defence: Auto-place spot; the player digs trenches instead of sandbags
+    if (side === 'E' && !v && k !== 'mortar' && k !== 'sniper') { // sandbag arc + wire
       const ci = Math.floor(sx / CS), cj = Math.floor(sy / CS) + fy * 2;
       for (let d = -2; d <= 2; d++) { const t = get(ci + d, cj - (Math.abs(d) === 2 ? fy : 0)); if (t === TR.OPEN || t === TR.FIELD || t === TR.CRATER) { const jj = cj - (Math.abs(d) === 2 ? fy : 0); put(ci + d, jj, TR.WALL); prop('sandbag', (ci + d + 0.5) * CS, (jj + 0.5) * CS, Math.abs(d) === 2 ? Math.PI / 2 : 0, 1); } }
       if (R() < 0.75) for (let d = -3; d <= 3; d++) prop('wire', (ci + d + 0.5) * CS, (cj + fy * 4 + 0.5) * CS + (R() - 0.5) * 8, (R() - 0.5) * 0.4, 1);
@@ -257,6 +258,59 @@ function dig(side, kinds, nm, vet) {
   for (const o of ob) for (let k = 0; k < 3; k++) { const [i, j] = nearest(Math.floor(o.x / CS) + ri(-5, 5), Math.floor(o.y / CS) + fy * ri(5, 8), t => t === TR.OPEN || t === TR.FIELD, 4); prop('tankTrap', (i + 0.5) * CS, (j + 0.5) * CS, R() * 3, 1); }
 }
 const prop = (k, x, y, a, s) => T.props.push({ k, x, y, a, s });
+
+// ---------- defence placement: trenches, Auto-place, staging (T passed in: also used by the battle screen) ----------
+const DIGT = new Set([TR.OPEN, TR.FIELD, TR.CRATER, TR.ROAD]);
+export const canDig = s => s.side === 'A' && !s.veh && !KIND[s.kind].fly;
+export const trenchAt = (T, s) => T.trn && T.trn.list.find(t => Math.hypot(t.x - s.x, t.y - s.y) < 30);
+export function moveSq(s, x, y) {
+  const dx = x - s.x, dy = y - s.y; s.x = x; s.y = y;
+  for (const m of s.men) { m.x += dx; m.y += dy; }
+  if (s.veh) { s.veh.x += dx; s.veh.y += dy; }
+  if (s.ord) { s.ord.x = x; s.ord.y = y; s.ord.path = []; }
+  s.lx = x; s.ly = y;
+}
+// a 7-cell trench line through the squad, ends bent back; the squad's own cell must be diggable ground
+export function digTrench(T, s) {
+  const tr = T.trn; if (!tr || tr.list.length >= tr.max || !canDig(s) || trenchAt(T, s)) return null;
+  const ci = Math.floor(s.x / CS), cj = Math.floor(s.y / CS), cells = [];
+  for (let d = -3; d <= 3; d++) {
+    const i = ci + d, j = cj + (Math.abs(d) === 3 ? 1 : 0); if (i < 0 || j < 0 || i >= T.gw || j >= T.gh) continue;
+    const k = j * T.gw + i; if (DIGT.has(T.c[k])) cells.push([k, T.c[k]]);
+  }
+  if (cells.length < 4 || !cells.some(([k]) => k === cj * T.gw + ci)) return null;
+  for (const [k] of cells) T.c[k] = TR.TRENCH;
+  const t = { x: s.x, y: s.y, cells }; tr.list.push(t);
+  const y = (cj + 0.5) * CS; for (const m of s.men) if (m.st === 'ok') m.y = y + (m.y - s.y) * 0.15; // men drop into the trench line
+  s.dug = 1; return t;
+}
+export function fillTrench(T, t) { for (const [k, o] of t.cells) T.c[k] = o; T.trn.list = T.trn.list.filter(q => q !== t); }
+const fillAll = T => { for (const t of [...T.trn.list].reverse()) fillTrench(T, t); };
+// trenches for the squads nearest a flag, up to the limit; a squad in cover steps out to the nearest diggable ground (up to 3 cells)
+const NEAR = []; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i || j) NEAR.push([i, j]); NEAR.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+function autoTrench(T) {
+  const fd = s => Math.min(...T.obj.map(o => Math.hypot(o.x - s.x, o.y - s.y)));
+  for (const s of T.sq.filter(s => s.ax != null && canDig(s)).sort((a, b) => fd(a) - fd(b))) {
+    if (T.trn.list.length >= T.trn.max) break;
+    if (digTrench(T, s)) continue;
+    const x0 = s.x, y0 = s.y;
+    const p = NEAR.find(([i, j]) => { const x = x0 + i * CS, y = y0 + j * CS; if (!passable(T, x, y, 0) || T.sq.some(q => q !== s && !KIND[q.kind].fly && Math.hypot(q.x - x, q.y - y) < 36)) return false; moveSq(s, x, y); if (digTrench(T, s)) return true; moveSq(s, x0, y0); return false; });
+    if (!p) moveSq(s, x0, y0);
+  }
+}
+// Auto-place: the dug-in layout the battle generator picked, with trenches
+export function autoPlace(T) { fillAll(T); for (const s of T.sq) if (s.ax != null) moveSq(s, s.ax, s.ay); autoTrench(T); }
+// start of the placement phase: no trenches yet, every ground squad lined up in the reserve band
+export function stage(T) {
+  fillAll(T);
+  const z = T.dz.A, gr = T.sq.filter(s => s.side === 'A' && !KIND[s.kind].fly);
+  const row = (l, fy) => l.forEach((s, q) => {
+    let x = z.x + (q + 0.5) / l.length * z.w, y = z.y + z.h * fy;
+    for (let r = 0; r < 6 && !passable(T, x, y, !!s.veh); r++) { x += (r & 1 ? -1 : 1) * CS * (r + 1); }
+    moveSq(s, x, y);
+  });
+  row(gr.filter(s => !s.veh), 0.3); row(gr.filter(s => s.veh), 0.72);
+}
 
 export function makeBattle(o) {
   const bio = BIO[o.reg] || 'temperate', seed = (hash(o.reg) ^ (o.seed ?? Date.now())) >>> 0;
@@ -290,7 +344,10 @@ export function makeBattle(o) {
   for (const ob of T.obj) { ob.own = defSide; ob.cap = defSide === 'A' ? 1 : -1; }
   if (defSide === 'E') { dig('E', ek, en, ev); deploy('A', pk, pn, 0); } else {
     dig('A', pk, pn, 0); deploy('E', ek, en, ev);
-    const y0 = Math.max(260, Math.min(...T.obj.map(o => o.y)) - 160); T.dz.A = { x: 40, y: y0, w: T.W - 80, h: T.H - 40 - y0 }; // defenders place anywhere in their half
+    // defending: squads go in placement rings around the flags, or in the reserve band behind them; infantry can dig a few trenches
+    const ys = Math.min(T.H - 200, Math.max(...T.obj.map(o => o.y)) + 230); T.dz.A = { x: 40, y: ys, w: T.W - 80, h: T.H - 40 - ys };
+    T.pz = T.obj.map(o => ({ x: o.x, y: Math.max(o.y, 400), r: 200 }));
+    T.trn = { max: Math.min(4, Math.max(1, Math.ceil(T.sq.filter(s => s.side === 'A' && canDig(s)).length * 0.6))), list: [] }; autoTrench(T);
   }
   air('A', pc, pact, fa); air('E', ec, !pact, fe);
   for (const s of T.sq) T.start[s.side] += KIND[s.kind].cost;

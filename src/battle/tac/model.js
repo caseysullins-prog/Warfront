@@ -19,7 +19,7 @@
 
 export const CS = 20, MAP_W = 960, MAP_H = 1600, TICK = 0.05; // sim step in seconds
 // terrain codes in T.c (Uint8Array gw*gh)
-export const TR = { OPEN: 0, ROAD: 1, TREES: 2, BUILD: 3, WALL: 4, WATER: 5, CRATER: 6, RUBBLE: 7, HEDGE: 8, FIELD: 9 };
+export const TR = { OPEN: 0, ROAD: 1, TREES: 2, BUILD: 3, WALL: 4, WATER: 5, CRATER: 6, RUBBLE: 7, HEDGE: 8, FIELD: 9, TRENCH: 10 };
 // per terrain: cover (0..1 damage reduction for infantry in it), blk (0..1 LOS blocking per cell crossed), inf/veh move cost (0 = impassable)
 export const TERR = [
   { n: 'open', cover: 0, blk: 0, inf: 1, veh: 1 },
@@ -32,6 +32,7 @@ export const TERR = [
   { n: 'rubble', cover: 0.5, blk: 0.3, inf: 1.6, veh: 2 },
   { n: 'hedge', cover: 0.25, blk: 0.6, inf: 1.5, veh: 1.8 },
   { n: 'field', cover: 0.1, blk: 0.15, inf: 1.1, veh: 1.1 },
+  { n: 'trench', cover: 0.6, blk: 0, inf: 1.15, veh: 2.2 }, // dug by defending infantry before the battle
 ];
 
 // Squad kinds. men = bodies; rng px; rof shots/s per man; dmg vs infantry (hp is 1 per man); sup = suppression added per shot near target;

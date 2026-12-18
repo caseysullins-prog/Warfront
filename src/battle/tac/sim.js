@@ -30,7 +30,7 @@ const digK = (t, sx, sy) => (t.dug && Math.abs(wrap(Math.atan2(sy - t.y, sx - t.
 // vehicles: the last hp is a CRIT s warning ("pull back") before the vehicle can be destroyed
 const CRIT = 5;
 const DIRS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
-const TN = { [TR.TREES]: 'the treeline', [TR.BUILD]: 'the buildings', [TR.RUBBLE]: 'the ruins', [TR.HEDGE]: 'the hedgerow', [TR.WALL]: 'the walls', [TR.FIELD]: 'the fields', [TR.CRATER]: 'the craters' };
+const TN = { [TR.TREES]: 'the treeline', [TR.BUILD]: 'the buildings', [TR.RUBBLE]: 'the ruins', [TR.HEDGE]: 'the hedgerow', [TR.WALL]: 'the walls', [TR.FIELD]: 'the fields', [TR.CRATER]: 'the craters', [TR.TRENCH]: 'the trenches' };
 function from(T, s, t) { // "Kornet Team to the north" / "the treeline to the north-east"
   const d = DIRS[(Math.round(Math.atan2(s.y - t.y, s.x - t.x) / (Math.PI / 4)) + 8) % 8], w = TN[terr(T, s.x, s.y)];
   return (s.side === 'E' ? s.seen : s.seenE) ? `${s.name} to the ${d}` : w ? `${w} to the ${d}` : `the ${d}`;

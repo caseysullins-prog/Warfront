@@ -447,6 +447,11 @@ function paintTerrain(T) {
   each(TR.HEDGE, (i, j, x, y) => { for (let k = 0; k < 5; k++) { c.fillStyle = k & 1 ? B.hedge[2] : B.hedge[1]; disc(c, x + CS / 2 + (R() - 0.5) * CS, y + CS / 2 + (R() - 0.5) * CS * 0.6, 1.6 + R() * 1.6); c.fill(); } });
   net([TR.WALL], 4.6, 'rgba(0,0,0,.35)', 1.5, 2); net([TR.WALL], 4, B.wall[0]); net([TR.WALL], 2.4, B.wall[1]);
   each(TR.WALL, (i, j, x, y) => { c.fillStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 6; k++) c.fillRect(x + R() * CS, y + R() * CS, 0.5, 1.2); });
+  // trenches (dug by defending infantry): spoil heap on the enemy side, dark floor, sandbags along the lip
+  { const sp = bio === 'snow' ? ['#c9cfd2', '#e4e8ea'] : bio === 'desert' ? ['#a98a5c', '#c9ab7c'] : ['#6e5638', '#8e7249'];
+    net([TR.TRENCH], 19, 'rgba(0,0,0,.28)', 1, 3); net([TR.TRENCH], 18, sp[0], 0, -1.5); net([TR.TRENCH], 13, sp[1], 0, -4);
+    net([TR.TRENCH], 11, '#4a3923', 0, 1.5); net([TR.TRENCH], 7, '#2f2416', 0, 2.2); net([TR.TRENCH], 1.2, 'rgba(120,96,60,.6)', 0, 2.2);
+    each(TR.TRENCH, (i, j, x, y) => { for (let k = 0; k < 3; k++) { c.fillStyle = 'rgba(0,0,0,.3)'; oval(c, x + 4 + k * 6.2, y + 1.2, 3.8, 2.4, 0); c.fill(); c.fillStyle = (k + i) & 1 ? '#b29c70' : '#9c875e'; oval(c, x + 3.6 + k * 6.2, y + 0.6, 3.5, 2.1, 0); c.fill(); } }); }
   // rubble cells and crater decals
   each(TR.RUBBLE, (i, j, x, y) => rubble(x + CS / 2, y + CS / 2, CS * 0.7, B, R));
   each(TR.CRATER, (i, j, x, y) => crater(x + CS / 2, y + CS / 2, 7 + R() * 3));
@@ -581,7 +586,9 @@ export function draw(T, dtReal = 0.016) {
   wt();
   const t = T.time || 0, own = 'A';
   // deploy zones
-  if (T.dz && t < 10) { const a = Math.min(1, (10 - t) / 3); for (const s of ['A', 'E']) { const d = T.dz[s]; if (!d) continue; cx.globalAlpha = 0.14 * a; cx.fillStyle = teamCol(s); cx.fillRect(d.x, d.y, d.w, d.h); cx.globalAlpha = 0.6 * a; cx.strokeStyle = teamCol(s); cx.lineWidth = 2 / z; cx.setLineDash([10 / z, 6 / z]); cx.strokeRect(d.x, d.y, d.w, d.h); cx.setLineDash([]); } cx.globalAlpha = 1; }
+  if (T.dz && t < 10) { const a = Math.min(1, (10 - t) / 3); for (const s of ['A', 'E']) { const d = T.dz[s]; if (!d) continue; cx.globalAlpha = 0.14 * a; cx.fillStyle = teamCol(s); cx.fillRect(d.x, d.y, d.w, d.h); cx.globalAlpha = 0.6 * a; cx.strokeStyle = teamCol(s); cx.lineWidth = 2 / z; cx.setLineDash([10 / z, 6 / z]); cx.strokeRect(d.x, d.y, d.w, d.h); cx.setLineDash([]); }
+    for (const r of T.pz || []) { cx.beginPath(); cx.arc(r.x, r.y, r.r, 0, TAU); cx.globalAlpha = 0.13 * a; cx.fillStyle = teamCol('A'); cx.fill(); cx.globalAlpha = 0.7 * a; cx.strokeStyle = teamCol('A'); cx.lineWidth = 2 / z; cx.setLineDash([10 / z, 6 / z]); cx.stroke(); cx.setLineDash([]); } // defence: placement rings around the flags
+    cx.globalAlpha = 1; }
   objectivesGround(T, z);
   // dug in: a sandbag/earth berm in front of each man, a hull-down berm in front of vehicles
   cx.beginPath();
@@ -625,7 +632,7 @@ function occupied(T, b, q) { // any visible unit inside or hidden behind the blo
   }
   return false;
 }
-const COVER = new Set([TR.TREES, TR.BUILD, TR.WALL, TR.CRATER, TR.RUBBLE, TR.HEDGE]);
+const COVER = new Set([TR.TREES, TR.BUILD, TR.WALL, TR.CRATER, TR.RUBBLE, TR.HEDGE, TR.TRENCH]);
 const wpOf = (s, i) => (i ? 'r' : s.kind === 'mg' ? 'mg' : s.kind === 'at' ? 'at' : s.kind === 'sniper' ? 'sn' : s.kind === 'mortar' ? 'mo' : 'r');
 function man(T, s, m, i, prone) {
   let r = mem.get(m); if (!r) mem.set(m, r = { px: m.x, py: m.y, ph: 0, still: 0 });

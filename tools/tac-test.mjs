@@ -29,6 +29,12 @@ async function run(mode) {
   const s0 = await T(() => { const t = window.__tac.get(), s = t.sq.find(q => q.side === 'A'); return { id: s.id, x: s.x, y: s.y }; });
   await p.click('#tsq .sc'); await p.clock.runFor(200);
   if (mode === 'atk') await p.screenshot({ path: `${out}/tac-deploy.png` });
+  if (mode === 'def') { // placement phase: Auto-place puts squads at the flags and digs trenches
+    if (!(await p.isVisible('#tauto'))) fail('def: no Auto-place button');
+    await p.click('#tauto'); await p.clock.runFor(200);
+    const tr = await T(() => window.__tac.get().trn.list.length); if (!tr) fail('def: Auto-place dug no trenches');
+    await p.screenshot({ path: `${out}/tac-deploy-def.png` });
+  }
   await p.click('#tstart'); await p.clock.runFor(400);
   if (await T(() => window.__tac.get().paused)) fail(mode + ': still paused after START');
   await p.clock.runFor(12000);

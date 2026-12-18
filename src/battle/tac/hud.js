@@ -44,7 +44,7 @@ export const HTML = `<canvas id="tcv"></canvas><div id="tdz"></div><div id="tmk"
 <div id="thint"><span id="thtx"></span><button id="tfire">Fire</button><button id="tcan">Cancel</button></div>
 <div id="tact">${Object.keys(ON).map(k => `<button class="to" data-o="${k}">${OI[k]}<small>${ON[k]}</small></button>`).join('')}</div>
 <div id="tbot"><button class="tb" id="tall" aria-label="Select all">${ICO.all}<small>All</small></button><div id="tsq"></div></div>
-<div id="tdep"><p><b>Deploy</b>Drag squads inside the highlighted zone. Tap a squad, then the ground, to place it.</p><button id="tstart">Start battle</button></div>
+<div id="tdep"><p id="tdtx"></p><div id="tdrow" hidden><button id="tauto">Auto-place</button><button id="tdig">Dig trench</button></div><button id="tstart">Start battle</button></div>
 <div id="tban"></div>
 <div id="tres" hidden><div class="dlg"><span class="rk">After-action report</span><h2 id="trh"></h2><div id="tstars"><i></i><i></i><i></i></div><div id="tstat"></div><p id="trp"></p><button id="tback">Back to the map</button></div></div>`;
 
@@ -138,6 +138,7 @@ export const CSS = `
 #tac.dep #tdep{display:flex}#tac.dep #tsup,#tac.dep #tpause,#tac.dep #tspd{visibility:hidden}
 #tdep p{margin:0;font-size:12.5px;color:#c4cab8;line-height:1.35}
 #tdep p b{display:block;font:600 17px Oswald,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--y,#f0c419)}
+#tdrow{display:flex;gap:8px}#tdrow[hidden]{display:none}#tdrow button{flex:1;height:46px;border-radius:10px;background:linear-gradient(#2c3626,#1a2116);border:var(--bd);font:600 14px Oswald,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#e6e9dc}#tdrow #tdig{color:#f0d68a}#tdrow button.off{opacity:.5}#tdrow button:active{transform:translateY(2px)}
 #tstart{height:56px;border-radius:12px!important;font:700 22px Oswald,sans-serif!important;letter-spacing:.16em;text-transform:uppercase;color:#1a1403!important;background:linear-gradient(#f7d443,#d9a90c)!important;border:1px solid #fbe27a!important;box-shadow:0 4px 0 #8a6b05,0 8px 20px rgba(0,0,0,.5)}
 #tstart:active{transform:translateY(3px);box-shadow:0 1px 0 #8a6b05}
 #tban{position:absolute;left:0;right:0;top:38%;text-align:center;font:700 54px/1 Oswald,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.6),0 0 30px rgba(0,0,0,.6);pointer-events:none;opacity:0}
@@ -250,7 +251,7 @@ export function updateHud(T, ui) {
 }
 
 // ---------- minimap ----------
-const MMC = ['#56653d', '#8d8268', '#2b3c21', '#6e655c', '#55524c', '#2c4f6a', '#4d4232', '#62594e', '#36492b', '#75713e'];
+const MMC = ['#56653d', '#8d8268', '#2b3c21', '#6e655c', '#55524c', '#2c4f6a', '#4d4232', '#62594e', '#36492b', '#75713e', '#3b3124'];
 function mmBackground(T) {
   const c = document.createElement('canvas'); c.width = T.gw; c.height = T.gh;
   const x = c.getContext('2d'), im = x.createImageData(T.gw, T.gh), rgb = MMC.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
