@@ -1,7 +1,7 @@
 // COMMAND BATTLE scenario: procedural battlefield (5 templates x 5 biomes) + both forces, dug-in defender. makeBattle(o) -> T (see model.js).
 import { CS, MAP_W, MAP_H, TR, TERR, KIND, SUPPORT, rnd } from './model.js';
 import { MODE } from '../../core/state.js';
-import { passable } from './geo.js';
+import { passable, los } from './geo.js';
 
 const BIO = {};
 for (const [b, ks] of Object.entries({ desert: 'sah maf egy sau lev irn afp', snow: 'sib rfe sca ala cnw mng', urban: 'use uk ger fra mos chn kor ind', jungle: 'bra con sea ins cam col' })) for (const k of ks.split(' ')) BIO[k] = b;
@@ -177,11 +177,13 @@ function nearest(i, j, ok, rmax = 8) {
   return [i, j];
 }
 // best covered cell near (x,y) px for a defender facing dir fy
-function coverSpot(x, y, rad, veh) {
+// how much of the ground in front (toward the enemy, fy = +1 down / -1 up) can be seen and shot from here, 0..1
+const view = (x, y, fy) => (los(T, x, y, x - 140, y + fy * 260) + los(T, x, y, x, y + fy * 280) + los(T, x, y, x + 140, y + fy * 260)) / 3;
+function coverSpot(x, y, rad, veh, fy) {
   const ci = Math.floor(x / CS), cj = Math.floor(y / CS), rc = Math.ceil(rad / CS); let best = null, bs = -9;
   for (let b = cj - rc; b <= cj + rc; b++) for (let a = ci - rc; a <= ci + rc; a++) {
     const t = get(a, b); if (t < 0 || !(veh ? TERR[t].veh : TERR[t].inf)) continue;
-    const s = (veh ? 0.3 * (get(a, b - 1) === TR.TREES || get(a, b + 1) === TR.TREES) : TERR[t].cover) + 0.3 * T.h[b * gw + a] - 0.4 * Math.hypot(a - ci, b - cj) / rc + R() * 0.1;
+    const s = (veh ? 0.3 * (get(a, b - 1) === TR.TREES || get(a, b + 1) === TR.TREES) : TERR[t].cover) + 0.3 * T.h[b * gw + a] - 0.4 * Math.hypot(a - ci, b - cj) / rc + R() * 0.1 + (fy ? 0.6 * view((a + 0.5) * CS, (b + 0.5) * CS, fy) : 0); // defenders want a field of fire, not just a hole
     if (s > bs && !T.sq.some(q => Math.hypot(q.x - (a + 0.5) * CS, q.y - (b + 0.5) * CS) < 36)) { bs = s; best = [(a + 0.5) * CS, (b + 0.5) * CS]; }
   }
   return best || [x, y];
@@ -247,7 +249,7 @@ function dig(side, kinds, nm, vet) {
     else if (k === 'mortar') { x = mid.x + (R() - 0.5) * 200; y = mid.y - fy * 280; }
     else { const q = ob[ri(0, 2)]; x = q.x + (R() - 0.5) * 100; y = q.y - fy * 90; }
     y = clamp(y, 260, T.H - 260);
-    const v = !!KIND[k].veh, [sx, sy] = coverSpot(x, y, v ? 80 : 60, v), s = squad(side, k, nm[n], sx, sy, a, vet);
+    const v = !!KIND[k].veh, [sx, sy] = coverSpot(x, y, v ? 80 : 60, v, k === 'mortar' ? 0 : fy), s = squad(side, k, nm[n], sx, sy, a, vet);
     s.dug = 1; if (side === 'A') { s.ax = sx; s.ay = sy; } // the player's defence: Auto-place spot; the player digs trenches instead of sandbags
     if (side === 'E' && !v && k !== 'mortar' && k !== 'sniper') { // sandbag arc + wire
       const ci = Math.floor(sx / CS), cj = Math.floor(sy / CS) + fy * 2;
@@ -338,7 +340,7 @@ export function makeBattle(o) {
   if (o.eu) { ec.nv = !o.eu.tank; } if (o.eu) for (const k of ['tank', 'arty', 'heli', 'drone']) { if (!o.eu[k]) { ec.inf += (ec[k] || 0) * 2; ec[k] = 0; } else if (ec[k]) ec[k] *= o.eu.mix[k] || 1; } // enemy rank and plan
   // force size: up to 8 ground squads for big battles (fewer for skirmishes); the weaker side fields fewer, so a 2.5:1 edge plays like one
   const n8 = clamp(Math.round(4 + Math.max(A, D) / 10), 4, 8), sq = r => clamp(Math.round(n8 * Math.min(1, r) ** 0.8), 4, n8);
-  const pa = o.mode === 'def' ? 0.8 : 1, pe = o.mode === 'def' ? 1 : 0.65, // the dug-in defender needs fewer squads to hold (the player's a few more)
+  const pa = o.mode === 'def' ? 0.8 : 1, pe = 1, // enemy defenders match the attacker's numbers 1:1 (fewer made rushing flag to flag unlosable); defending, the player's dug-in side fields a few fewer
     pk = plan(pc, ec.tank >= 1, sq(A * pa / (D * pe))), ek = plan(ec, (pc.tank || 0) >= 1, sq(D * pe / (A * pa))), fa = MODE.me && MODE.me.a && MODE.me, fe = o.foe && o.foe.a && o.foe, pn = names(pk, pact, fa), en = names(ek, !pact, fe);
   const ev = D > A * 1.4 ? 1 : 0, defSide = T.mode === 'atk' ? 'E' : 'A';
   for (const ob of T.obj) { ob.own = defSide; ob.cap = defSide === 'A' ? 1 : -1; }
