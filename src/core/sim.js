@@ -355,7 +355,7 @@ function aiEcon(dt) {
       const c = k && exCost(k, a.tk); if (k && a.f >= c) { a.f -= c; S.r[k].ex = (S.r[k].ex || 0) + 1; }
     }
     // Troops: about what a player gets per dollar, with the same rank and tech bonuses.
-    const t = a.tk, pw = buy / 100 * 1.3 / strain('E', f) / (spOff('oil', 'E', f) * spOff('man', 'E', f) * spOff('ind', 'E', f)) * (1 + 0.5 * under('E', f)) * (1 + 0.05 * aRank(a)) * (1 + 0.05 * ['a0', 'f3', 'r1', 'r3'].filter(x => t[x]).length + (t.doc && [0, 1, 6].includes(f) ? 0.1 : 0));
+    const t = a.tk, pw = buy / 100 * 1.3 * (F.big ? 1.3 : 1) / strain('E', f) / (spOff('oil', 'E', f) * spOff('man', 'E', f) * spOff('ind', 'E', f)) * (1 + 0.5 * under('E', f)) * (1 + 0.05 * aRank(a)) * (1 + 0.05 * ['a0', 'f3', 'r1', 'r3'].filter(x => t[x]).length + (t.doc && [0, 1, 6].includes(f) ? 0.1 : 0));
     const stage = !att && a.tg && !mine.includes(a.tg) && NB[a.tg].filter(k => mine.includes(k)).sort((x, y) => S.r[y].p - S.r[x].p)[0]; // mass next to the planned target
     const to = stage || fr.sort((x, y) => press(y) - press(x))[0] || mine.find(k => NB[k].some(n => S.r[n].o === 'N')) || mine[0];
     S.r[to].p += pw;

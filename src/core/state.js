@@ -117,7 +117,7 @@ export const MODES = {
 // Iron Pact stays first: older World Conquest saves have enemy regions without a faction tag (= faction 0).
 // u: unit names [inf, tank, arty, heli, drone, anti-tank]; kit: which art/battle sprites they use; spec: signature unit (+25% strength).
 const FACTIONS = [
-  { n: 'Iron Pact', c: '#e0513b', d: '#9e3125', h: '#c64231', core: 'mos', cont: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], kit: 'pact', spec: 'tank',
+  { n: 'Iron Pact', big: 1, /* big: as an AI, a war economy (+30% troops per $): it was overrun first in AI-only games */ c: '#e0513b', d: '#9e3125', h: '#c64231', core: 'mos', cont: ['mos', 'vol', 'sib', 'rfe', 'kaz', 'mng'], kit: 'pact', spec: 'tank',
     u: ['Motor rifle squad', 'T-90M Proryv', 'Tornado-S', 'Ka-52 Alligator', 'S-70 Okhotnik', 'Kornet'] },
   { n: 'Atlantic Coalition', c: '#4a90e2', d: '#2a63a4', h: '#3d82cc', core: 'use', cont: ['use', 'usm', 'tex', 'usw', 'ala', 'cnw', 'cne', 'mex', 'cam'], kit: 'liberty', spec: 'heli',
     u: ['Infantry squad', 'M1A2 Abrams', 'M142 HIMARS', 'AH-64 Apache', 'MQ-9 Reaper', 'Javelin'] },
