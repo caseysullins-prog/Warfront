@@ -394,11 +394,14 @@ function move(T, s, dt) {
     if (mv) { gx = s.x - sa * m.ox - ca * m.oy; gy = s.y + ca * m.ox - sa * m.oy; }
     const dx = gx - m.x, dy = gy - m.y, d = Math.hypot(dx, dy);
     if (m.st === 'ok' && d > 60) lag++;
+    // facing: toward the target while halted or shooting, else the way he walks; halted with no target, the squad's facing
+    const tg = m.st === 'ok' && s._t && (!mv || m.fire > 0) ? s._t : null;
     if (d > 1.5) {
       const L = Math.min(d, K.spd * mult * (m.st === 'down' ? 0.45 : 1.35) * dt), nx = m.x + dx / d * L, ny = m.y + dy / d * L;
       if (passable(T, nx, ny, 0)) { m.x = nx; m.y = ny; } else if (d > 80) { m.x = gx; m.y = gy; }
-      if (!m.fire || m.fire <= 0) m.a = Math.atan2(dy, dx);
-    }
+      if (!tg) m.a = Math.atan2(dy, dx);
+    } else if (!tg && !mv && m.st === 'ok') m.a = turn(m.a ?? s.a, s.a, dt * 3);
+    if (tg) m.a = turn(m.a ?? s.a, Math.atan2(tg.y - m.y, tg.x - m.x), dt * 9);
   }
   s._lag = lag > 1 ? 1 : 0; s._dn = dn;
 }
@@ -450,9 +453,10 @@ function fire(T, s, dt) {
     if (m.st !== 'ok') continue;
     if ((m.cd -= dt) > 0) continue;
     m.cd = (0.75 + R() * 0.5) / (K.rof * rm);
-    if (shoot(T, s, m.x, m.y, t, vis, K.rng, K.dmg, K.sup, K.at, K.at >= 9 ? 2 : 1) >= 0) { m.fire = 0.08; drain(T, s); }
+    if (shoot(T, s, m.x, m.y, t, vis, K.rng, K.dmg, K.sup, K.at, K.at >= 9 ? 2 : 1) >= 0) { m.fire = 0.08; m.a = Math.atan2(t.y - m.y, t.x - m.x); drain(T, s); }
   }
 }
+const turn = (a, b, k) => { const d = ((b - a) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; return a + (d > k ? k : d < -k ? -k : d); }; // a toward b, at most k rad
 function drain(T, s) {
   const K = s._K;
   s.ammo = Math.max(0, s.ammo - 1 / (K.rof * s.n0 * (s.kind === 'mg' ? 160 : 240)));
