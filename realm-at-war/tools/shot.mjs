@@ -32,12 +32,12 @@ async function page(w, h) {
   });
   await pg.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
   await pg.goto(`http://localhost:${port}/index.html`);
-  await pg.waitForFunction(() => window.__game && window.__game.b, null, { timeout: 30000 });
+  await pg.waitForFunction(() => document.getElementById('hQuick'), null, { timeout: 30000 });
   return pg;
 }
 const p1 = await page(844, 390);
 await p1.screenshot({ path: join(out, 'title.png') });
-await p1.click('#bFight');
+await p1.click('#hQuick');
 await p1.waitForTimeout(800);
 await p1.evaluate(() => { const g = window.__game; g.sel = g.b.s.units.filter((u) => u.side === 0).map((u) => u.id); });
 await p1.waitForTimeout(500);
@@ -63,7 +63,7 @@ await p1.screenshot({ path: join(out, 'wide.png') });
 const fps = await p1.evaluate(() => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }));
 const st = await p1.evaluate(() => ({ time: window.__game.b.s.time, phase: window.__game.b.s.phase, lost: window.__game.b.s.stats }));
 const p2 = await page(390, 844);
-await p2.click('#bFight');
+await p2.click('#hQuick');
 await p2.waitForTimeout(800);
 await p2.screenshot({ path: join(out, 'portrait.png') });
 console.log(JSON.stringify({ fps, st, errors }, null, 1));
