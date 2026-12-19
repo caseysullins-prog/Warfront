@@ -136,7 +136,7 @@ function defend(T, A) {
     }
   } else if (C && C.st === 'go' && T.time - C.t1 > 80) { C.st = 'stage'; C.t0 = T.time; for (const s of gnd) { const r = A.R[s.id]; if (r && r.role === 'counter') r.sp = null; } }
   for (const s of mine) {
-    const r = A.R[s.id] || (A.R[s.id] = { role: 'fire', hx: s.x, hy: s.y });
+    const r = A.R[s.id] || (A.R[s.id] = { role: s.wave ? 'counter' : 'fire', hx: s.x, hy: s.y }); // reinforcements go straight into the counterattack
     if (special(T, A, s, r)) continue;
     // weakened guards fall back into reserve, fresh reserve may take their place
     if (r.role === 'guard' && (s.str ?? 1) < 0.35 && mine.filter(q => A.R[q.id]?.obj === r.obj).length > 1) { r.role = 'res'; r.obj = null; const p = spot(T, s.x, s.y - A.fy * 180, 80); r.hx = p.x; r.hy = p.y; }

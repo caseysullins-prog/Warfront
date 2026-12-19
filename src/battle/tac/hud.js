@@ -218,7 +218,7 @@ export function updateHud(T, ui) {
     el.className = 'tch' + (o.own ? ' ' + o.own : '') + (Math.abs(o.cap) > 0.02 && Math.abs(o.cap) < 0.98 ? ' hot' : '');
     el.style.setProperty('--p', Math.abs(o.cap).toFixed(2)); el.style.setProperty('--cc', o.cap >= 0 ? 'var(--a)' : 'var(--e)');
   }));
-  for (const sd of ['A', 'E']) set('f' + sd, Math.round(force(T, sd) / H.f0[sd] * 100), v => { txt($('#tf' + sd.toLowerCase()), v + '%'); $('#tf' + sd.toLowerCase() + 'b').style.width = v + '%'; });
+  for (const sd of ['A', 'E']) set('f' + sd, Math.round(force(T, sd) / (H.f0[sd] = Math.max(H.f0[sd], force(T, sd))) * 100), v => { txt($('#tf' + sd.toLowerCase()), v + '%'); $('#tf' + sd.toLowerCase() + 'b').style.width = v + '%'; });
   // squad cards
   const sel = new Set(T.sel);
   for (const s of T.sq) { const c = s.side === 'A' && H.cards.get(String(s.id)); if (c) card(T, s, c, sel.has(s.id)); }

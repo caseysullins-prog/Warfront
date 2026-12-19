@@ -51,7 +51,7 @@ function run(T, sec, each) {
     if (T.aiSides) for (const sd of T.aiSides) aiStep(T, TICK, sd);
     step(T, TICK);
     grab(T);
-    for (const s of T.sq) { s._fired = (s._fired || 0) + (s._ft === T.time ? 1 : 0); if (s.veh && s.veh.fire === 0.15) s._gun = (s._gun || 0) + 1; s._run = (s._run || 0) + dist(s, s._p); if (s._m0 > s.msl) s._mslOut = (s._mslOut || 0) + s._m0 - s.msl; }
+    for (const s of T.sq) { s._fired = (s._fired || 0) + (s._ft === T.time ? 1 : 0); if (s.veh && s.veh.fire === 0.15) s._gun = (s._gun || 0) + 1; s._run = (s._run || 0) + dist(s, s._p || s); if (s._m0 > s.msl) s._mslOut = (s._mslOut || 0) + s._m0 - s.msl; }
     if (!T.keepEnd && T.end) { T.end = 0; T.won = null; }
     if (each && each(T, k) === false) break;
   }

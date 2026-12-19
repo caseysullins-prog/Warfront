@@ -202,6 +202,11 @@ function tick(T, dt) {
     T._smk = any;
   }
   age(T.fx, dt); age(T.msgs, dt);
+  if (T.wave && !T.end && (T.obj.some(o => o.own === 'A') || T.time >= 150)) { // the defender's reserve arrives (scenario.js wave)
+    const W = T.wave.sq; T.wave = null;
+    for (const s of W) { T.sq.push(s); initSq(T, s); T._s0.E += sqStr(s) * (s._K.veh ? 4 : s.n0); }
+    msg(T, 'Enemy reinforcements arriving from the north', 'E', W[0].x, W[0].y + 60);
+  }
   if (!T.end) { objectives(T, dt); victory(T, dt); }
 }
 function age(a, dt) { let w = 0; for (let r = 0; r < a.length; r++) { const f = a[r]; f.life -= dt; if (f.life > 0) a[w++] = f; } a.length = w; }

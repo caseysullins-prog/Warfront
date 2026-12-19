@@ -12,7 +12,7 @@ const TPL = {
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const hash = s => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
-const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'], NATO = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
+const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'], NATO = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
 
 let T, R, gw, gh, c; // generation context (makeBattle is synchronous)
 const ri = (a, b) => a + Math.floor(R() * (b - a + 1));
@@ -260,6 +260,15 @@ function dig(side, kinds, nm, vet) {
   for (const o of ob) for (let k = 0; k < 3; k++) { const [i, j] = nearest(Math.floor(o.x / CS) + ri(-5, 5), Math.floor(o.y / CS) + fy * ri(5, 8), t => t === TR.OPEN || t === TR.FIELD, 4); prop('tankTrap', (i + 0.5) * CS, (j + 0.5) * CS, R() * 3, 1); }
 }
 const prop = (k, x, y, a, s) => T.props.push({ k, x, y, a, s });
+// when the player attacks, the defender holds a reserve back: it drives in from the north once a flag falls (or at 2:30)
+// and counterattacks, so pushing everything onto one flag leaves the ones behind you open. Bigger when the player outnumbers it.
+function wave(ek, ratio, pact, f, vet) {
+  const n = ratio >= 2.2 ? 3 : ratio >= 1.4 ? 2 : 1, wk = ['rifle'];
+  if (n > 1) wk.push(ek.includes('tank') ? 'tank' : 'mg'); if (n > 2) wk.push('rifle');
+  const nm = names([...ek, ...wk], pact, f).slice(ek.length), y = 24;
+  T.wave = { sq: wk.map((k, q) => squad('E', k, nm[q], T.W * (0.3 + 0.4 * (q + 0.5) / wk.length), y, Math.PI / 2, vet)) };
+  T.sq.length -= wk.length; for (const s of T.wave.sq) s.wave = 1;
+}
 
 // ---------- defence placement: trenches, Auto-place, staging (T passed in: also used by the battle screen) ----------
 const DIGT = new Set([TR.OPEN, TR.FIELD, TR.CRATER, TR.ROAD]);
@@ -344,7 +353,7 @@ export function makeBattle(o) {
     pk = plan(pc, ec.tank >= 1, sq(A * pa / (D * pe))), ek = plan(ec, (pc.tank || 0) >= 1, sq(D * pe / (A * pa))), fa = MODE.me && MODE.me.a && MODE.me, fe = o.foe && o.foe.a && o.foe, pn = names(pk, pact, fa), en = names(ek, !pact, fe);
   const ev = D > A * 1.4 ? 1 : 0, defSide = T.mode === 'atk' ? 'E' : 'A';
   for (const ob of T.obj) { ob.own = defSide; ob.cap = defSide === 'A' ? 1 : -1; }
-  if (defSide === 'E') { dig('E', ek, en, ev); deploy('A', pk, pn, 0); } else {
+  if (defSide === 'E') { dig('E', ek, en, ev); deploy('A', pk, pn, 0); wave(ek, A / D, !pact, fe, ev); } else {
     dig('A', pk, pn, 0); deploy('E', ek, en, ev);
     // defending: squads go in placement rings around the flags, or in the reserve band behind them; infantry can dig a few trenches
     const ys = Math.min(T.H - 200, Math.max(...T.obj.map(o => o.y)) + 230); T.dz.A = { x: 40, y: ys, w: T.W - 80, h: T.H - 40 - ys };
