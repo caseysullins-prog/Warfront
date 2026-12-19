@@ -109,11 +109,56 @@ function special(T, A, s, r) {
 // ---------- defender ----------
 // a callout for the player when the enemy commander makes a visible move
 const say = (T, A, t, p) => { if (A.side !== 'E') return; T.msgs.push({ t, side: 'E', x: p.x, y: p.y, life: 3 }); if (T.msgs.length > 6) T.msgs.shift(); };
+// ---- commander: reads the fight every 3 s and moves troops where they tip the balance ----
+// Per held flag: enemy pressure (known enemies close, plus own squads taking fire from shooters it can't see) against
+// what holds it (dug-in squads count for more). A flag that help can save gets the nearest spare squads, sent in on the
+// side away from the attackers; one that can't be saved is given up, its guards fall back and the guns are called on it.
+const pw = s => KIND[s.kind].cost * (s.str ?? 1);
+function command(T, A, gnd) {
+  if (T.time < (A.cmdT ?? 0)) return; A.cmdT = T.time + 3;
+  const held = T.obj.filter(o => o.own === A.side); if (!held.length) return;
+  const F = held.map(o => {
+    let e = weightNear(A, o, 300) + 0.5 * (weightNear(A, o, 480) - weightNear(A, o, 300));
+    for (const s of gnd) if (T.time - (s._hitT ?? -99) < 4 && nearObj(T, s) === o && !knownNear(A, s, 400).length) e += 3; // shot at by someone unseen
+    const f = gnd.filter(s => dist(s, o) < 230 && !KIND[s.kind].indirect).reduce((w, s) => w + pw(s) * (s.dug ? 1.6 : 1.2), 0);
+    return { o, e, f };
+  });
+  const quiet = q => q.e < 1, busyHere = (s, r) => r.task || (r.role === 'counter' && A.ca) || s.state !== 'ok';
+  // spare squads: the reserve, armour/MGs with nothing to shoot, guards of quiet flags (one stays behind while enemies are about)
+  const spare = [];
+  for (const q of F) if (quiet(q)) gnd.filter(s => A.R[s.id]?.role === 'guard' && A.R[s.id].obj === q.o.id && !busyHere(s, A.R[s.id])).sort((a, b) => pw(a) - pw(b)).slice(A.known.length ? 1 : 0).forEach(s => spare.push(s));
+  for (const s of gnd) { const r = A.R[s.id]; if (r && !busyHere(s, r) && (r.role === 'res' || ((r.role === 'fire' || r.role === 'armor') && s.kind !== 'mortar' && !knownNear(A, s, KIND[s.kind].rng, hurts(s)).length))) spare.push(s); }
+  // release tasks whose flag has gone quiet for a while
+  for (const s of gnd) { const r = A.R[s.id], t = r && r.task; if (!t) continue; const q = F.find(x => x.o.id === t.o); if (!q || (quiet(q) && T.time - t.t0 > 25) || T.time - t.t0 > 120) { r.task = null; r.hx = t.hx; r.hy = t.hy; if (t.obj) r.obj = t.obj; r.gx = null; } }
+  const hot = F.filter(q => q.e >= 5 && q.e > q.f * 0.8 && T.time - (A['fb' + q.o.id] ?? -99) > 60).sort((a, b) => (b.e - b.f) - (a.e - a.f))[0];
+  if (!hot) return;
+  const o = hot.o, avail = spare.filter(s => dist(s, o) < 900).sort((a, b) => dist(a, o) - dist(b, o)), W = avail.reduce((w, s) => w + pw(s), 0);
+  const ec = knownNear(A, o, 480), cx = ec.length ? ec.reduce((x, m) => x + m.x, 0) / ec.length : o.x;
+  if (hot.f + W * 1.2 >= hot.e * 0.75) { // help can hold it: commit just enough, nearest first
+    let got = hot.f, n = 0;
+    for (const s of avail) {
+      if (got >= hot.e * 1.1) break; const r = A.R[s.id];
+      const side = cx > o.x ? -1 : 1, p = spot(T, o.x + side * (60 + n * 35), o.y - A.fy * 45, 70, !!KIND[s.kind].veh, ec);
+      r.task = { o: o.id, x: p.x, y: p.y, t0: T.time, hx: r.hx, hy: r.hy, obj: r.obj }; if (r.role === 'guard') r.obj = o.id; r.hx = p.x; r.hy = p.y; r.gx = null;
+      got += pw(s) * 1.2; n++;
+    }
+    if (n && T.time - (A['rs' + o.id] ?? -99) > 40) { A['rs' + o.id] = T.time; say(T, A, 'Enemy moving reinforcements toward ' + (o.name || o.id), o); }
+  } else if (hot.e >= 9 && hot.e > 2.5 * (hot.f + W)) { // can't be held: pull out to the nearest flag that can, then shell this one
+    const to = F.filter(q => q !== hot && q.e < q.f * 2 + 4).sort((a, b) => dist(a.o, o) - dist(b.o, o))[0]; if (!to) return;
+    A['fb' + o.id] = T.time;
+    for (const s of gnd) { const r = A.R[s.id]; if (!r || dist(s, o) > 260 || KIND[s.kind].indirect || s.state === 'broken') continue;
+      const p = spot(T, to.o.x + (Math.random() - 0.5) * 140, to.o.y - A.fy * 35, 70, !!KIND[s.kind].veh); r.task = null; if (r.role === 'guard' || r.role === 'res') { r.role = 'guard'; r.obj = to.o.id; } r.hx = p.x; r.hy = p.y; r.gx = null; order(T, s, { t: 'retreat', x: p.x, y: p.y }); }
+    A.prepAt = { x: o.x, y: o.y, t: T.time + 8 };
+    say(T, A, 'Enemy pulling back from ' + (o.name || o.id), o);
+  }
+}
 function defend(T, A) {
   const mine = T.sq.filter(s => s.side === A.side && usable(s)), gnd = mine.filter(ground);
   const lost = T.obj.filter(o => o.own !== A.side).sort((a, b) => weightNear(A, a, 200) - weightNear(A, b, 200));
   for (const o of T.obj) if (o.own === A.side) A['l' + o.id] = T.time;
-  const tgt = lost.find(o => T.time - (A['l' + o.id] ?? 0) > 20 / A.k);
+  command(T, A, gnd);
+  // counterattack a lost flag only once the enemy's main force has moved on from it: hit what they left behind
+  const tgt = lost.find(o => T.time - (A['l' + o.id] ?? 0) > 20 / A.k && weightNear(A, o, 220) <= Math.max(6, gnd.reduce((w, s) => w + pw(s), 0) * 0.45));
   // threatened own flag (enemy close): the reserve reinforces it before it falls
   const hot = T.obj.filter(o => o.own === A.side && weightNear(A, o, 240) >= 4).sort((a, b) => weightNear(A, b, 240) - weightNear(A, a, 240))[0];
   // counterattack group for a lost flag: reserve + up to 2 guards from quiet flags (+ armour if no AT seen there).
@@ -123,7 +168,7 @@ function defend(T, A) {
   if (tgt && !C) {
     C = A.ca = { o: tgt.id, st: 'stage', t0: T.time, tw: 0 }; let n = 0;
     const quiet = r => { const o = T.obj.find(q => q.id === r.obj); return o && o.own === A.side && weightNear(A, o, 320) === 0 && gnd.filter(q => A.R[q.id]?.role === 'guard' && A.R[q.id].obj === o.id).length > 1; };
-    for (const s of gnd) { const r = A.R[s.id]; if (r && (r.role === 'res' || (r.role === 'guard' && n < 2 && quiet(r) && ++n))) { r.role = 'counter'; r.sp = null; r.gx = null; } }
+    for (const s of gnd) { const r = A.R[s.id]; if (r && !r.task && (r.role === 'res' || (r.role === 'guard' && n < 2 && quiet(r) && ++n))) { r.role = 'counter'; r.sp = null; r.gx = null; } }
   }
   if (C && C.st === 'stage') {
     const cs = gnd.filter(s => A.R[s.id]?.role === 'counter');
@@ -147,6 +192,7 @@ function defend(T, A) {
       else go(T, s, r, tgt.x + (Math.random() - 0.5) * 40, tgt.y + (Math.random() - 0.5) * 40, enemy > 8 ? 'move' : 'fast');
       continue;
     }
+    if (r.task && !(C && r.role === 'counter')) { const d = dist(s, { x: r.hx, y: r.hy }); if (d > 40) { const tg = d < 160 && knownNear(A, s, KIND[s.kind].rng * 0.8, hurts(s))[0]; if (tg && KIND[s.kind].veh) engage(T, s, r, tg); else go(T, s, r, r.hx, r.hy, 'move'); continue; } }
     if (tgt && r.role === 'armor' && !knownNear(A, tgt, 380, isAT).length && T.time > 30) { const p = spot(T, tgt.x, tgt.y - A.fy * 200, 100, 1); const e = knownNear(A, s, KIND[s.kind].rng * 0.9, hurts(s))[0]; if (e && dist(s, p) < 120) engage(T, s, r, e); else go(T, s, r, p.x, p.y); continue; }
     if (r.role === 'counter') { const o = nearObj(T, s); r.role = 'guard'; r.obj = o.id; const p = spot(T, o.x, o.y + A.fy * 30, 60); r.hx = p.x; r.hy = p.y; r.sp = null; }
     // reserve rushes to a threatened flag, then back to its spot once it's quiet
@@ -243,6 +289,14 @@ function support(T, A) {
       const w = weightNear(A, m, SUPPORT.rkt.r * 1.5) + knownNear(A, m, 90, isArmor).length * 3; if (w > rw) { rw = w; rb = m; }
     }
     if (rb && rw >= 9 / A.k) { callArty(T, A.side, 'rkt', rb.x, rb.y); A.nextRkt = T.time + 30; }
+  }
+  if (A.prepAt && T.time >= A.prepAt.t) { // guns onto a flag we just gave up, once our own men are clear of it
+    const p = A.prepAt; A.prepAt = null;
+    if (!mine.some(s => dist(s, p) < SUPPORT.arty.r + 50) && weightNear(A, p, 200) >= 6) {
+      if (S.n.arty > 0 && S.arty <= 0) { callArty(T, A.side, 'arty', p.x, p.y); A.lastB = T.time; }
+      else if (S.n.rkt > 0 && !(S.rkt > 0)) callArty(T, A.side, 'rkt', p.x, p.y);
+      else if (S.n.air > 0 && S.air <= 0) callAir(T, A.side, p.x, p.y);
+    }
   }
   if (A.smokeReq) { if (S.n.smoke > 0 && S.smoke <= 0) callArty(T, A.side, 'smoke', A.smokeReq.x, A.smokeReq.y); A.smokeReq = null; }
   // prep fire before a counterattack: guns, else the air strike, else rockets
