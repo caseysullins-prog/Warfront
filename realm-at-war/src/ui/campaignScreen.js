@@ -509,5 +509,5 @@ function toast(text, kind = '') {
   while (box.children.length > 3) box.lastChild.remove();
   setTimeout(() => el.remove(), 3200);
 }
-window.__camp = { get c() { return c; }, get view() { return view; }, select: (s) => select(s), tap: (x, y) => tap(x, y), go: () => go(), endTurn: () => endTurn() };
+window.__camp = { get c() { return c; }, get view() { return view; }, select: (s) => select(s), tap: (x, y) => tap(x, y), go: () => go(), endTurn: () => endTurn(), fight: (b) => fight(b) };
 void UPKEEP;

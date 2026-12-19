@@ -16,6 +16,20 @@ const sound = new Sound();
 let b = null, P = 0, sel = [], speed = 1, paused = false, run = false, preview = null, acc = 0;
 let cards = [], hudT = 0, started = false, resultShown = false, opts = null, running = false;
 
+// siege HUD: gate strength and the plaza capture, injected so the page needs no extra markup
+const siegeCss = document.createElement('style');
+siegeCss.textContent = `#siegeHud{position:absolute;left:max(8px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 58px);display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font:600 12px "Alegreya Sans",sans-serif;pointer-events:none;white-space:nowrap}
+#siegeHud .g{display:flex;align-items:center;gap:5px}#siegeHud .bar{width:54px;height:7px;border-radius:4px;background:#0008;overflow:hidden}#siegeHud .bar i{display:block;height:100%;background:#c9a15a}
+#siegeHud .cap .bar i{background:var(--red)}#siegeHud .eq{color:var(--dim)}#siegeHud svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.siege #toasts{top:100px}
+@media (max-width:560px){#siegeHud{font-size:11px;gap:7px}#siegeHud .bar{width:36px}#siegeHud .eq{display:none}}`;
+document.head.appendChild(siegeCss);
+const siegeHud = document.createElement('div');
+siegeHud.id = 'siegeHud'; siegeHud.hidden = true;
+$('hud').appendChild(siegeHud);
+const GATE_SVG = '<svg viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12M9 21v-6a3 3 0 0 1 6 0v6"/></svg>';
+const FLAG_SVG = '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>';
+
 function resize() { view.resize(window.innerWidth, window.innerHeight); }
 window.addEventListener('resize', resize);
 resize();
@@ -35,7 +49,33 @@ function setup() {
   $('nameA').textContent = b.s.sides[P].name.replace('Kingdom of ', '');
   $('nameB').textContent = b.s.sides[1 - P].name.replace('Kingdom of ', '');
   $('result').hidden = true;
+  buildSiegeHud();
   phaseUi();
+}
+
+function buildSiegeHud() {
+  const g = b.s.siege;
+  siegeHud.hidden = !g;
+  document.body.classList.toggle('siege', !!g);
+  if (!g) return;
+  const gates = g.gates.map((G, k) => `<div class="g" title="Gate">${GATE_SVG}<div class="bar"><i id="sgG${k}"></i></div></div>`).join('');
+  siegeHud.innerHTML = `${gates}<div class="g cap" title="Plaza">${FLAG_SVG}<div class="bar"><i id="sgCap"></i></div><span id="sgCapT"></span></div>${P === g.attacker && g.walls ? '<span class="eq" id="sgEq"></span>' : ''}`;
+}
+function updateSiegeHud() {
+  const g = b.s.siege;
+  if (!g) return;
+  g.gates.forEach((G, k) => {
+    const el = $(`sgG${k}`);
+    el.style.width = `${(100 * G.hp) / G.max}%`;
+    el.style.background = G.broken || G.open ? '#777' : G.hp < G.max * 0.4 ? '#d9534f' : '#c9a15a';
+  });
+  $('sgCap').style.width = `${(100 * g.capT) / 60}%`;
+  $('sgCapT').textContent = g.capT > 0 ? `${Math.ceil(60 - g.capT)} s` : 'Plaza';
+  const eq = $('sgEq');
+  if (eq) {
+    const rams = g.eng.filter((E) => E.k === 'ram' && E.st !== 'done').length, tw = g.eng.filter((E) => E.k === 'tower' && E.st !== 'dock').length;
+    eq.textContent = `Rams ${rams} · Ladders ${g.eq.ladders} · Towers ${tw}`;
+  }
 }
 
 
@@ -89,6 +129,7 @@ function updateHud() {
   $('barA').style.width = `${(100 * s0) / (s0 + s1 || 1)}%`;
   const t = Math.floor(b.s.time);
   $('clock').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  updateSiegeHud();
 }
 
 const ICONS = {
@@ -98,7 +139,19 @@ const ICONS = {
   loose: '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="1.5"/><circle cx="18" cy="6" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="6" cy="18" r="1.5"/><circle cx="18" cy="18" r="1.5"/></svg>',
   fire: '<svg viewBox="0 0 24 24"><path d="M5 19 19 5M19 5h-6M19 5v6"/></svg>',
   clear: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  ram: '<svg viewBox="0 0 24 24"><path d="M3 14h13M16 11v6M5 14l4-6h7l3 6M7 19a1.5 1.5 0 1 0 0 .1M15 19a1.5 1.5 0 1 0 0 .1"/></svg>',
+  tower: '<svg viewBox="0 0 24 24"><path d="M7 21V5h10v16M7 9h10M7 13h10M7 17h10M5 21h14M17 7l3 2"/></svg>',
 };
+// siege actions for the selected units
+const siegeInf = () => selUnits().filter((u) => u.T.cls === 'inf' && b.active(u));
+function canRam() {
+  const g = b.s.siege;
+  return g && g.walls && P === g.attacker && siegeInf().length && g.gates.some((G) => !G.broken && !G.open) && g.eng.some((E) => E.k === 'ram' && E.st !== 'done');
+}
+function canTower() {
+  const g = b.s.siege;
+  return g && g.walls && P === g.attacker && siegeInf().length && g.eng.some((E) => E.k === 'tower' && E.st !== 'dock' && E.st !== 'done');
+}
 function refreshActions() {
   const box = $('actions');
   const units = selUnits();
@@ -110,6 +163,8 @@ function refreshActions() {
   if (units.some((u) => u.T.canBrace)) acts.push(['brace', 'Brace', units.every((u) => !u.T.canBrace || u.stance === 'brace')]);
   if (units.some((u) => u.T.cls === 'inf')) acts.push(['loose', 'Loose', units.every((u) => u.T.cls !== 'inf' || u.stance === 'loose')]);
   if (units.some((u) => u.T.role === 'ranged')) { const on = units.filter((u) => u.T.role === 'ranged').every((u) => u.faw); acts.push(['fire', on ? 'Fire at will' : 'Hold fire', on]); }
+  if (battle && canRam()) acts.push(['ram', 'Ram gate', units.some((u) => u.order.k === 'ram')]);
+  if (battle && canTower()) acts.push(['tower', 'Siege tower', units.some((u) => u.order.k === 'stower')]);
   acts.push(['clear', 'Deselect', false]);
   box.innerHTML = acts.map(([k, label, on]) => `<button data-k="${k}" class="${on ? 'on' : ''}">${ICONS[k]}<span>${label}</span></button>`).join('');
   box.hidden = false;
@@ -125,6 +180,15 @@ $('actions').addEventListener('click', (e) => {
   else if (k === 'loose') b.setStance(ids.filter((id) => b.s.units[id].T.cls === 'inf'), 'loose');
   else if (k === 'fire') { const r = ids.filter((id) => b.s.units[id].T.role === 'ranged'); const on = !r.every((id) => b.s.units[id].faw); b.setFireAtWill(r, on); }
   else if (k === 'clear') sel = [];
+  else if (k === 'ram') {
+    const u = siegeInf()[0], g = b.s.siege;
+    let best = -1, bd = Infinity;
+    g.gates.forEach((G, gi) => { if (!G.broken && !G.open) { const d = Math.hypot(G.x - u.cx, G.z - u.cz); if (d < bd) { bd = d; best = gi; } } });
+    if (best >= 0 && b.orderRam(u.id, best)) toast(`${SHORT[u.type]} take up the ram`, 'good'); else toast('No ram free');
+  } else if (k === 'tower') {
+    const u = siegeInf()[0];
+    if (b.orderTower(u.id, b.sg.loop.paramOf(u.cx, u.cz)[0])) toast(`${SHORT[u.type]} push the siege tower`, 'good'); else toast('No siege tower free');
+  }
   refreshActions();
 });
 
@@ -132,7 +196,10 @@ function tipUpdate() {
   const tip = $('tip');
   let t = '';
   if (b.s.phase === 'deploy') t = sel.length ? 'Drag on the ground to place the selected units' : 'Tap a card or a soldier to select a unit';
+  else if (b.s.phase === 'battle' && sel.length && b.s.siege?.walls && P === b.s.siege.attacker) t = 'Tap the gate to ram it · tap a wall to climb · tap an enemy to attack';
+  else if (b.s.phase === 'battle' && sel.length && b.s.siege?.walls) t = 'Tap a wall to man it · tap ground to march · tap an enemy to attack';
   else if (b.s.phase === 'battle' && sel.length) t = 'Tap ground to march · tap an enemy to attack · drag to form a line';
+  else if (b.s.phase === 'deploy' && sel.length && b.s.siege?.walls && P === b.s.siege.defender) t = 'Drag on the ground to place · drop foot by a wall to put them on it';
   tip.textContent = t; tip.hidden = !t;
 }
 
@@ -193,6 +260,18 @@ function handleEvents() {
       if (u.side === P) toast(`Your ${SHORT[u.type]} have rallied`, 'good');
     } else if (e.k === 'genDead') {
       toast(e.side === P ? 'Your lord has fallen!' : 'Their lord has fallen!', e.side === P ? 'bad' : 'good');
+    } else if (e.k === 'gateBroken') {
+      const g = b.s.siege;
+      toast(g.attacker === P ? 'The gate is broken!' : 'They have broken the gate!', g.attacker === P ? 'good' : 'bad');
+      sound.horn(g.attacker !== P);
+    } else if (e.k === 'gateOpen') {
+      toast(b.s.siege.attacker === P ? 'Our men have opened the gate!' : 'They have opened the gate!', b.s.siege.attacker === P ? 'good' : 'bad');
+    } else if (e.k === 'ladder') {
+      if (Math.hypot(e.x - view.cam.x, e.z - view.cam.z) < 200) toast(e.side === P ? 'Ladders up!' : 'Ladders on the walls!', e.side === P ? 'good' : 'bad');
+    } else if (e.k === 'towerDock') toast('A siege tower reaches the wall!', b.s.siege.attacker === P ? 'good' : 'bad');
+    else if (e.k === 'ram') {
+      const d = Math.hypot(e.x - view.cam.x, e.z - view.cam.z);
+      if (d < 260 && sound.on && sound.burst) sound.burst({ dur: 0.45, type: 'lowpass', f: 140, f2: 60, q: 1.2, gain: 0.5 * Math.exp(-d / 120) });
     } else if (e.k === 'end') showResult();
   }
 }
@@ -206,7 +285,10 @@ function showResult() {
   const ratio = theirs.lost / Math.max(1, mine.lost);
   const title = won ? (ratio > 2.5 ? 'Heroic Victory' : ratio > 1.2 ? 'Decisive Victory' : 'Close Victory') : (ratio < 0.4 ? 'Crushing Defeat' : 'Defeat');
   const tm = Math.floor(b.s.time);
-  $('resBox').innerHTML = `<h1>${title}</h1><h3>${won ? 'The enemy flees the field' : 'Your army has broken'} after ${Math.floor(tm / 60)} min ${tm % 60} s</h3>
+  const g = b.s.siege, place = g ? (g.kind === 'city' ? 'city' : 'castle') : '';
+  const sub = g ? (b.s.siegeTaken ? (g.attacker === P ? `The ${place} is yours` : `The ${place} has fallen`) : (g.defender === P ? 'The walls held' : `The ${place} still stands`))
+    : (won ? 'The enemy flees the field' : 'Your army has broken');
+  $('resBox').innerHTML = `<h1>${title}</h1><h3>${sub} after ${Math.floor(tm / 60)} min ${tm % 60} s</h3>
     <div class="stats"><div><b>${theirs.lost}</b><span>enemy fallen</span></div><div><b>${mine.lost}</b><span>of your men lost</span></div><div><b>${b.s.units.filter((u) => u.side !== P && (u.state === 'rout' || u.state === 'shattered')).length}</b><span>enemy units routed</span></div></div>
     <div class="btns"><button id="rWatch">Watch the field</button>${opts.quick ? '<button id="rMenu">Main menu</button><button id="rAgain" class="main">Fight again</button>' : '<button id="rAgain" class="main">Continue</button>'}</div>`;
   $('result').hidden = false;
@@ -286,6 +368,10 @@ function panBy(dx, dy) {
 function tap(x, y, shift, rightClick) {
   if (b.s.phase === 'over') return;
   const u = view.pickUnit(x, y);
+  // the gate or a wall under the finger wins over an enemy that is only near it
+  let sh = b.s.phase === 'battle' && sel.length && !(u && u.side === P && !rightClick) ? view.pickSiege(x, y) : null;
+  if (sh && u && u.side !== P && (view.pickD < 14 || !(sh.k === 'gate' ? canRam() : true))) sh = null;
+  if (sh && siegeOrder(sh)) { refreshActions(); return; }
   if (u && u.side === P && !rightClick) {
     sel = shift ? (sel.includes(u.id) ? sel.filter((i) => i !== u.id) : [...sel, u.id]) : [u.id];
   } else if (u && u.side !== P) {
@@ -299,6 +385,23 @@ function tap(x, y, shift, rightClick) {
     }
   }
   refreshActions();
+}
+// a tap on the gate or a wall with foot selected
+function siegeOrder(h) {
+  const g = b.s.siege, inf = siegeInf();
+  if (!inf.length) return false;
+  if (h.k === 'gate' && P === g.attacker) {
+    const G = g.gates[h.g];
+    if (G.broken || G.open) return false; // an open gate is just ground to march through
+    if (b.orderRam(inf[0].id, h.g)) { toast(`${SHORT[inf[0].type]} take up the ram`, 'good'); flashCards(); }
+    else toast('No ram free: build one before the assault');
+    return true;
+  }
+  const p = h.k === 'gate' ? g.gates[h.g].p + 10 : h.p;
+  const n = b.orderWall(inf.map((u) => u.id), p);
+  if (n) { flashCards(); if (P === g.attacker && inf.some((u) => !b.sg.inside(u.cx, u.cz) && u.lv !== 1)) toast('To the walls!', 'good'); }
+  else if (P === g.attacker) toast('No ladders or towers left');
+  return n > 0 || P === g.attacker;
 }
 function flashCards() { for (const c of cards) if (sel.includes(c.u.id)) { c.el.animate([{ transform: 'translateY(-4px)' }, { transform: 'none' }], 200); } }
 
@@ -365,11 +468,12 @@ function result(retreated) {
   const s = b.s;
   let winner = s.winner;
   if (retreated || s.phase !== 'over') winner = 1 - s.playerSide;
-  return { winner, playerSide: s.playerSide, time: s.time, stats: s.stats, units: s.units.map((u) => ({ id: u.id, side: u.side, type: u.type, alive: u.alive, men: u.men, state: u.state, kills: u.kills })), siegeTaken: s.siegeTaken ?? null };
+  return { winner, playerSide: s.playerSide, time: s.time, stats: s.stats, units: s.units.map((u) => ({ id: u.id, side: u.side, type: u.type, alive: u.alive, men: u.men, start: u.start ?? u.men, lost: u.lost, state: u.state, kills: u.kills })), siegeTaken: s.siegeTaken ?? null };
 }
 function leave(retreated = false) {
   running = false;
   $('hud').hidden = true; canvas.hidden = true;
+  document.body.classList.remove('siege');
   $('result').hidden = true; $('menu').hidden = true;
   const r = result(retreated);
   opts.onEnd?.(r);

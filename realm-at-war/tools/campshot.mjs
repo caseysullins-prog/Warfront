@@ -30,39 +30,39 @@ await pg.waitForFunction(() => window.__camp?.c, null, { timeout: 60000 });
 await pg.waitForTimeout(1500);
 await pg.screenshot({ path: join(out, 'camp-start.png') });
 await pg.click('#modal .main');
-// zoom out for overview
-await pg.evaluate(() => { window.__camp.view.cam.tdist = 2200; });
+// set up an assault: English king against the nearest foreign settlement, then fight it
+const setup = await pg.evaluate((mode) => {
+  const C = window.__camp, c = C.c;
+  const a = c.armiesOf('england')[0];
+  if (mode === 'siege') {
+    const t = c.s.settlements.filter((s) => s.owner !== 'england').sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
+    a.inside = null; a.x = t.x + 10; a.z = t.z + 10;
+    if (!c.atWar('england', t.owner)) c.declareWar('england', t.owner);
+    a.siege = { sid: t.id, turns: 2 }; t.besieged = true;
+    const r = c.assault(a.id);
+    C.fight(c.s.pending.shift());
+    return { town: t.name, owner: t.owner, ok: !!r.battle };
+  }
+  const e = c.s.armies.find((o) => o.owner === 'scotland');
+  a.inside = null; e.inside = null; a.x = e.x + 20; a.z = e.z; e.siege = null;
+  if (!c.atWar('england', 'scotland')) c.declareWar('england', 'scotland');
+  c.battle({ kind: 'field', att: a.id, def: e.id });
+  C.fight(c.s.pending.shift());
+  return { field: true };
+}, process.argv[3] || 'siege');
+await pg.waitForTimeout(2500);
+await pg.screenshot({ path: join(out, 'cb-deploy.png') });
+await pg.evaluate(() => { const g = window.__game; g.b.begin(); });
+await pg.waitForTimeout(6000);
+await pg.screenshot({ path: join(out, 'cb-fight.png') });
+const fin = await pg.evaluate(() => { const b = window.__game.b; let i = 0; while (b.s.phase !== 'over' && i++ < 40000) b.step(); return { phase: b.s.phase, time: Math.round(b.s.time), taken: b.s.siegeTaken ?? null }; });
+await pg.waitForSelector('#rAgain', { state: 'visible', timeout: 20000 });
+await pg.screenshot({ path: join(out, 'cb-result.png') });
+await pg.click('#rAgain');
 await pg.waitForTimeout(1500);
-await pg.screenshot({ path: join(out, 'camp-overview.png') });
-// select the king's army in London and march toward Nottingham
-const info = await pg.evaluate(() => {
-  const C = window.__camp, c = C.c;
-  const a = c.armiesOf('england')[0];
-  C.view.focus(a.x, a.z, 300);
-  C.select({ army: a.id });
-  return { id: a.id };
-});
-await pg.waitForTimeout(800);
-await pg.screenshot({ path: join(out, 'camp-army.png') });
-const r = await pg.evaluate(() => {
-  const C = window.__camp, c = C.c;
-  const a = c.armiesOf('england')[0];
-  const t = c.s.settlements.find((s) => s.name === 'Caernarfon');
-  const res = c.order(a.id, t.x, t.z, { settlement: t.id });
-  C.view.refresh();
-  return { ok: res.ok, why: res.why, moved: res.moved?.length, path: !!c.army(a.id)?.path };
-});
-await pg.waitForTimeout(600);
-for (let k = 0; k < 3; k++) {
-  await pg.evaluate(() => window.__camp.endTurn());
-  await pg.waitForTimeout(1500);
-  await pg.evaluate(() => { const m = document.getElementById('modal'); const b = m.querySelector('[data-mb]'); if (!m.hidden && b && /Continue|Begin/.test(b.textContent)) b.click(); });
-}
-await pg.screenshot({ path: join(out, 'camp-turns.png') });
-// open a settlement panel
-await pg.evaluate(() => { const C = window.__camp; const t = C.c.s.settlements.find((s) => s.name === 'London'); C.view.focus(t.x, t.z, 200); C.select({ settlement: t.id }); });
-await pg.waitForTimeout(900);
-await pg.screenshot({ path: join(out, 'camp-town.png') });
+await pg.screenshot({ path: join(out, 'cb-after.png') });
+const after = await pg.evaluate(() => ({ camp: !document.getElementById('camp').hidden, saves: Object.keys(localStorage).filter((k) => k.includes('save')), toasts: document.getElementById('ctoasts').innerText, modal: document.getElementById('modal').hidden ? '' : document.getElementById('modal').innerText.slice(0, 120), king: window.__camp.c.armiesOf('england')[0]?.units.map((u) => u.men).join(',') }));
+console.log(JSON.stringify({ setup, fin, after }, null, 1));
 const st = await pg.evaluate(() => ({ turn: window.__camp.c.s.turn, pending: window.__camp.c.s.pending.length, modal: document.getElementById('modal').innerText.slice(0, 200) }));
-console.log(JSON.stringify({ info, r, st, errors }, null, 1));
+console.log(JSON.stringify({ st, errors }, null, 1));
 await browser.close(); server.close();

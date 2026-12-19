@@ -1,9 +1,11 @@
 // Battle AI for one side. Thinks once a second; its memory lives in b.s.ai[side] so saves keep it.
 import { lineLayout, groupLayout, fwd } from './formation.js';
+import { siegeThink } from './siegeAi.js';
 
 const dist = (a, b) => Math.hypot(a.cx - b.cx, a.cz - b.cz);
 
 export function aiThink(b, side) {
+  if (b.sg) { siegeThink(b, side); return; }
   const s = b.s, m = s.ai[side];
   m.t = (m.t || 0) + 1;
   const my = s.units.filter((u) => u.side === side && b.active(u));
@@ -136,6 +138,7 @@ function pick(u, near, my, s) {
 }
 
 export function aiDeploy(b, side) {
+  if (b.sg) { b.sg.deploy(side); return; }
   // a straight line on a good spot of its zone: prefer the higher ground
   const Z = b.s.sides[side].zone, T = b.terrain;
   let best = null, bh = -Infinity;

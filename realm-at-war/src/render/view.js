@@ -5,6 +5,7 @@ import { fwd, right, spacingOf, depthOf } from '../sim/formation.js';
 import { ICON } from '../sim/units.js';
 import { bannerCanvas } from '../ui/icons.js';
 import * as M from './models.js';
+import { WALLS } from '../sim/siege.js';
 
 const WEAPON = { general: 'sword', knights: 'lance', sergeants: 'lance', spears: 'spear', serjeants: 'spear', menAtArms: 'sword', axemen: 'axe', archers: 'bow', crossbows: 'crossbow' };
 
@@ -44,6 +45,7 @@ export class BattleView {
     scene.add(this.sky());
     scene.add(this.terrainMesh(T));
     scene.add(this.trees(T));
+    this.siege = b.s.siege ? this.buildSiege(b) : null;
 
     // soldiers
     const S = b.s.sol, U = b.s.units, n = S.x.length;
@@ -141,6 +143,7 @@ export class BattleView {
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
     const col = new Float32Array(pos.count * 3);
+    const SG = this.b.s.siege, street = new THREE.Color('#8b7a5c');
     const grass = new THREE.Color('#5f7d38'), dry = new THREE.Color('#93924f'), dirt = new THREE.Color('#7a6646'), dark = new THREE.Color('#3f5a2a'), c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
@@ -152,6 +155,15 @@ export class BattleView {
       c.copy(grass).lerp(dry, n * 0.55 + Math.min(0.3, h * 0.012));
       if (T.forestAt(x, z)) c.lerp(dark, 0.6);
       c.lerp(dirt, Math.min(1, slope * 2.2));
+      if (SG) {
+        // trodden earth inside the settlement and a road out of each gate
+        const ins = Math.abs(x - SG.cx) < SG.hw + 4 && Math.abs(z - SG.cz) < SG.hd + 4;
+        if (ins) c.lerp(street, 0.55 + 0.2 * n);
+        for (const G of SG.gates.length ? SG.gates : [{ x: SG.cx, z: SG.frontZ, nx: 0, nz: -SG.fs, tx: 1, tz: 0 }]) {
+          const rx = x - G.x, rz = z - G.z, out = rx * G.nx + rz * G.nz, lat = Math.abs(rx * G.tx + rz * G.tz);
+          if (out > 0 && out < 260 && lat < 5 + out * 0.01) c.lerp(street, 0.6 * (1 - out / 300));
+        }
+      }
       if (Math.max(Math.abs(x), Math.abs(z)) > PLAY) c.multiplyScalar(0.86);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
@@ -165,6 +177,8 @@ export class BattleView {
     const pts = [];
     let seed = T.seed * 7 + 3;
     const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const SG = this.b.s.siege;
+    const clearOf = (x, z) => SG && Math.abs(x - SG.cx) < SG.hw + 50 && Math.abs(z - SG.cz) < SG.hd + 50;
     for (const f of T.forests) {
       const n = Math.floor((Math.PI * f.r * f.r) / 30);
       for (let k = 0; k < n; k++) {
@@ -175,6 +189,7 @@ export class BattleView {
     for (let k = 0; k < 260; k++) {
       const x = (R() - 0.5) * 1100, z = (R() - 0.5) * 1100;
       if (Math.abs(x) < 360 && Math.abs(z) < 380 && R() < 0.85) continue;
+      if (clearOf(x, z)) continue;
       pts.push([x, z, 0.8 + R() * 0.7, R() < 0.5]);
     }
     const kinds = [[M.treeGeo(), pts.filter((p) => p[3])], [M.bushGeo(), pts.filter((p) => !p[3])]];
@@ -224,6 +239,7 @@ export class BattleView {
 
   render(alpha, selected, preview, time, dt) {
     const b = this.b, S = b.s.sol, U = b.s.units, T = b.terrain;
+    const lvA = S.lv, walk = b.s.siege ? b.s.siege.walk : 0;
     this.updateCamera(dt);
     const tmp = this.tmp, loc = this.loc, out = this.tmp2;
     const n = S.x.length;
@@ -242,7 +258,7 @@ export class BattleView {
       let dh = hd - this.prevH[i];
       if (dh > Math.PI) dh -= Math.PI * 2; else if (dh < -Math.PI) dh += Math.PI * 2;
       hd = this.prevH[i] + dh * alpha;
-      const y = T.height(x, z);
+      const y = T.height(x, z) + (lvA && lvA[i] !== 0 ? lvA[i] * walk : 0);
       const cav = ty.cls === 'cav';
       if (S.al[i] === 0) {
         // the fallen
@@ -316,7 +332,7 @@ export class BattleView {
       const t = Math.min(1, (p.t + alpha * 0.05) / p.T);
       const dist = Math.hypot(p.x1 - p.x0, p.z1 - p.z0);
       const arc = Math.min(45, dist * (p.bolt ? 0.1 : 0.22));
-      const h1 = T.height(p.x1, p.z1) + 0.8;
+      const h1 = p.y1 ?? T.height(p.x1, p.z1) + 0.8;
       const pos = (tt) => [p.x0 + (p.x1 - p.x0) * tt, p.y0 + (h1 - p.y0) * tt + arc * 4 * tt * (1 - tt), p.z0 + (p.z1 - p.z0) * tt];
       const [px, py, pz] = pos(t), [qx, qy, qz] = pos(Math.min(1, t + 0.02));
       d.position.set(px, py, pz);
@@ -347,7 +363,7 @@ export class BattleView {
       const sc = Math.min(0.09, 0.045 + this.cam.dist / 9000) * (sel.has(u.id) ? 1.15 : 1);
       bn.sp.scale.set(sc * 0.75, sc, 1);
       bn.sp.material.sizeAttenuation = false;
-      bn.sp.position.set(u.cx, T.height(u.cx, u.cz) + (u.T.cls === 'cav' ? 5 : 3.6), u.cz);
+      bn.sp.position.set(u.cx, T.height(u.cx, u.cz) + (u.T.cls === 'cav' ? 5 : 3.6) + this.upY(u), u.cz);
     });
 
     // selection outlines and previews
@@ -357,15 +373,22 @@ export class BattleView {
     for (const u of U) if (sel.has(u.id) && u.order.k === 'move' && !preview) pv.push({ u, x: u.order.x, z: u.order.z, a: u.order.a, files: u.order.files });
     this.rects(this.prevLines, pv);
     this.zone.visible = b.s.phase === 'deploy';
+    if (this.siege) this.updateSiege(time);
     this.renderer.render(this.scene, this.camera);
   }
+
+  upY(u) { return this.b.sg && this.b.sg.unitUp(u) ? this.b.s.siege.walk : 0; }
 
   rects(lines, list) {
     const T = this.b.terrain, pts = [];
     for (const r of list) {
-      const u = r.u, w = Math.min(r.files, u.alive) * spacingOf(u), dpt = depthOf(u, r.files);
+      const u = r.u;
+      const onWall = u.lv === 1 && r.x === u.x && r.z === u.z;
+      const files = onWall ? u.wf : r.files;
+      const w = Math.min(files, u.alive) * spacingOf(u), dpt = onWall ? Math.max(1, this.b.s.siege.thick - 1) : depthOf(u, files);
+      const yo = onWall ? this.b.s.siege.walk : 0;
       const [fx, fz] = fwd(r.a), [rx, rz] = right(r.a);
-      const P = (l, bk) => { const x = r.x + rx * l - fx * bk, z = r.z + rz * l - fz * bk; return [x, T.height(x, z) + 0.5, z]; };
+      const P = (l, bk) => { const x = r.x + rx * l - fx * (onWall ? bk - dpt / 2 : bk), z = r.z + rz * l - fz * (onWall ? bk - dpt / 2 : bk); return [x, T.height(x, z) + 0.5 + yo, z]; };
       const c = [P(-w / 2, 0), P(w / 2, 0), P(w / 2, dpt), P(-w / 2, dpt)];
       // front edge thicker: draw it twice slightly apart, plus a facing tick
       const tip = P(0, -Math.min(6, w * 0.25));
@@ -406,7 +429,7 @@ export class BattleView {
     let best = null, bd = 30;
     for (const u of b.s.units) {
       if (u.alive <= 0) continue;
-      const bh = T.height(u.cx, u.cz) + (u.T.cls === 'cav' ? 5 : 3.6);
+      const bh = T.height(u.cx, u.cz) + (u.T.cls === 'cav' ? 5 : 3.6) + this.upY(u);
       const p = this.project(u.cx, bh, u.cz);
       if (p) {
         // the banner is about 60px tall above its pole
@@ -417,13 +440,150 @@ export class BattleView {
       for (let q = 0; q < u.soldiers.length; q += 3) {
         const i = u.soldiers[q];
         if (S.al[i] !== 1) continue;
-        const pp = this.project(S.x[i], T.height(S.x[i], S.z[i]) + 1, S.z[i]);
+        const pp = this.project(S.x[i], T.height(S.x[i], S.z[i]) + 1 + (S.lv ? S.lv[i] * b.s.siege.walk : 0), S.z[i]);
         if (!pp) continue;
         const d = Math.hypot(sx - pp[0], sy - pp[1]) + 6;
         if (d < bd) { bd = d; best = u; }
       }
     }
+    this.pickD = bd;
     return best;
+  }
+
+  // ---------- sieges ----------
+  buildSiege(b) {
+    const g = b.s.siege, T = b.terrain, scene = this.scene, W = WALLS[g.walls];
+    const o = {};
+    scene.add(new THREE.Mesh(M.settlementGeo(g, T, W), this.mat));
+    const h0 = T.h0;
+    // gates
+    o.gates = g.gates.map((G) => {
+      const grp = new THREE.Group();
+      const h = W.stone ? g.walk - 2.2 : g.walk - 1.0;
+      const geo = M.gateLeafGeo(G.w / 2, h + 0.6);
+      const l = new THREE.Mesh(geo, this.mat), r = new THREE.Mesh(geo, this.mat);
+      l.position.set(-G.w / 2, 0, 0); r.position.set(G.w / 2, 0, 0); r.scale.x = -1;
+      grp.add(l, r);
+      grp.position.set(G.x, h0 - 0.6, G.z);
+      grp.rotation.y = Math.atan2(G.nx, G.nz);
+      scene.add(grp);
+      return { grp, l, r, open: 0 };
+    });
+    // ladders, rams and siege towers
+    o.ladders = new THREE.InstancedMesh(M.ladderGeo(), this.mat, Math.max(2, (g.eq.ladders + g.ladders.length) * 2 + g.eng.length * 2 + 4));
+    o.ladders.count = 0; o.ladders.frustumCulled = false;
+    scene.add(o.ladders);
+    o.eng = g.eng.map((E) => {
+      const grp = new THREE.Group();
+      let log = null, bridge = null;
+      if (E.k === 'ram') {
+        grp.add(new THREE.Mesh(M.ramGeo(), this.mat));
+        log = new THREE.Mesh(M.ramLogGeo(), this.mat); grp.add(log);
+      } else {
+        const h = g.top + 1.2;
+        grp.add(new THREE.Mesh(M.siegeTowerGeo(h), this.mat));
+        bridge = new THREE.Group(); bridge.add(new THREE.Mesh(M.bridgeGeo(), this.mat));
+        bridge.position.set(0, g.walk + 0.4, 2.9);
+        grp.add(bridge);
+      }
+      scene.add(grp);
+      return { grp, log, bridge };
+    });
+    // plaza capture ring and flag
+    const P = g.plaza;
+    o.ring = new THREE.Mesh(new THREE.RingGeometry(P.r - 0.9, P.r, 48), new THREE.MeshBasicMaterial({ color: 0xe7b54b, transparent: true, opacity: 0.75, depthWrite: false }));
+    o.ring.rotation.x = -Math.PI / 2; o.ring.position.set(P.x, h0 + 0.35, P.z);
+    o.fill = new THREE.Mesh(new THREE.RingGeometry(P.r - 0.9, P.r, 48, 1, 0, 0.001), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
+    o.fill.rotation.x = -Math.PI / 2; o.fill.position.set(P.x, h0 + 0.4, P.z);
+    o.pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 9, 5), new THREE.MeshLambertMaterial({ color: 0x5a4632 }));
+    o.pole.position.set(P.x, h0 + 1.2 + 4.5, P.z);
+    o.flagMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(b.s.sides[g.defender].color), side: THREE.DoubleSide });
+    o.flag = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2), o.flagMat);
+    o.flag.position.set(P.x + 1.65, h0 + 9.4, P.z);
+    scene.add(o.ring, o.fill, o.pole, o.flag);
+    o.capKey = -1;
+    return o;
+  }
+
+  updateSiege(time) {
+    const b = this.b, g = b.s.siege, T = b.terrain, o = this.siege, d = this.dummy;
+    g.gates.forEach((G, k) => {
+      const v = o.gates[k];
+      v.grp.visible = !G.broken;
+      const want = G.open ? 1.35 : 0;
+      v.open += (want - v.open) * 0.08;
+      v.l.rotation.y = -v.open; v.r.rotation.y = v.open;
+    });
+    // ladders: from the foot to the top of the wall face
+    let n = 0;
+    const up = new THREE.Vector3(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+    for (const k of g.ladders) {
+      const X = g.xp[k];
+      const [x, z, nx, nz] = b.sg.loop.pt(X.p);
+      for (let lane = 0; lane < X.lanes; lane++) {
+        const fx = X.g[lane][0], fz = X.g[lane][1];
+        // top: same lateral spot on the outer face
+        const lat = (fx - x) * nx + (fz - z) * nz;
+        const ox = fx - nx * (lat - g.thick / 2 - 0.15), oz = fz - nz * (lat - g.thick / 2 - 0.15);
+        const y0 = T.height(fx, fz), y1 = T.h0 + g.top + 0.4;
+        up.set(ox - fx, y1 - y0, oz - fz);
+        const len = up.length();
+        q.setFromUnitVectors(Y, up.normalize());
+        d.position.set(fx, y0, fz); d.quaternion.copy(q); d.scale.set(1.2, len, 1.2);
+        d.updateMatrix();
+        o.ladders.setMatrixAt(n++, d.matrix);
+      }
+    }
+    o.ladders.count = n;
+    o.ladders.instanceMatrix.needsUpdate = true;
+    d.quaternion.identity(); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1);
+    g.eng.forEach((E, k) => {
+      const v = o.eng[k];
+      v.grp.position.set(E.x, T.height(E.x, E.z), E.z);
+      v.grp.rotation.y = E.a;
+      if (v.log) v.log.position.z = E.st === 'bash' ? 0.9 * Math.sin(Math.max(0, E.sw || 0) * Math.PI) - 0.4 : -0.4;
+      if (v.bridge) v.bridge.rotation.x = E.st === 'dock' ? 0 : -Math.PI / 2;
+    });
+    // plaza: the ring fills in the attackers' colour as they hold it
+    const f = g.capT / 60;
+    const key = Math.round(f * 100);
+    if (key !== o.capKey) {
+      o.capKey = key;
+      o.fill.geometry.dispose();
+      o.fill.geometry = new THREE.RingGeometry(g.plaza.r - 0.9, g.plaza.r, 48, 1, Math.PI / 2, Math.max(0.001, f * Math.PI * 2));
+      o.fill.material.color.set(b.s.sides[g.attacker].color);
+      o.flagMat.color.set(b.s.sides[f >= 1 || b.s.siegeTaken ? g.attacker : g.defender].color);
+    }
+    o.flag.rotation.y = Math.sin(time * 1.7) * 0.25;
+    o.ring.material.opacity = g.capT > 0 ? 0.55 + 0.3 * Math.sin(time * 5) : 0.75;
+  }
+
+  // what a tap on the screen hits: a gate, a stretch of wall (loop parameter), or nothing
+  pickSiege(sx, sy) {
+    const b = this.b, g = b.s.siege;
+    if (!g || !g.walls) return null;
+    const ndc = new THREE.Vector3((sx / this.w) * 2 - 1, -(sy / this.h) * 2 + 1, 0.5).unproject(this.camera);
+    const o = this.camera.position, dir = ndc.sub(o).normalize();
+    const L = b.sg.loop;
+    const test = (x, z, slack) => {
+      for (let k = 0; k < g.gates.length; k++) {
+        const G = g.gates[k];
+        const rx = x - G.x, rz = z - G.z;
+        if (Math.abs(rx * G.tx + rz * G.tz) < G.w / 2 + 3 && Math.abs(rx * G.nx + rz * G.nz) < g.thick / 2 + slack + 3) return { k: 'gate', g: k };
+      }
+      const [p, lat] = L.paramOf(x, z);
+      if (Math.abs(lat) < g.thick / 2 + slack) return { k: 'wall', p, lat };
+      return null;
+    };
+    // the top of the wall
+    const Y = b.terrain.h0 + g.walk;
+    if (Math.abs(dir.y) > 1e-4) {
+      const t = (Y - o.y) / dir.y;
+      if (t > 0) { const r = test(o.x + dir.x * t, o.z + dir.z * t, 1.2); if (r) return r; }
+    }
+    // the ground at its foot
+    const gp = this.ground(sx, sy);
+    return gp ? test(gp.x, gp.z, 6) : null;
   }
 
   camForward() {

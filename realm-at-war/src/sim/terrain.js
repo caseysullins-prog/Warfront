@@ -32,11 +32,29 @@ export function makeTerrain(seed, opts = {}) {
   for (let tries = 0; forests.length < (opts.forests ?? 6) && tries < 200; tries++) {
     const f = { x: (R() - 0.5) * 760, z: (R() - 0.5) * 600, r: 18 + R() * 30 };
     if (Math.abs(f.x) < 230 && Math.abs(Math.abs(f.z) - 220) < 90) continue; // keep deployment lines clear
+    if (opts.clear && opts.clear(f.x, f.z, f.r)) continue;
     if (forests.some((g) => Math.hypot(g.x - f.x, g.z - f.z) < g.r + f.r + 20)) continue;
     forests.push(f);
   }
 
+  // a siege flattens the ground under the settlement into a plateau that blends into the hills
+  const F = opts.flat;
+  let h0 = 0;
+  if (F) h0 = baseHeight(F.x, F.z);
   function height(x, z) {
+    let h = baseHeight(x, z);
+    if (F) {
+      const d = Math.max(Math.abs(x - F.x) - F.hw, Math.abs(z - F.z) - F.hd, 0);
+      if (d < F.m) {
+        let t = 1 - d / F.m;
+        t = t * t * (3 - 2 * t);
+        h += (h0 + 0.2 * noise(x / 9 + 40, z / 9 + 40) - h) * t;
+      }
+    }
+    return h;
+  }
+
+  function baseHeight(x, z) {
     let h = 9 * noise(x / 170 + 3.1, z / 170 + 7.7) + 3 * noise(x / 55 + 11, z / 55 + 5) + 0.8 * noise(x / 18, z / 18);
     for (const k of hills) {
       const d2 = ((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r);
@@ -53,5 +71,5 @@ export function makeTerrain(seed, opts = {}) {
     return false;
   }
 
-  return { seed, height, forests, forestAt, hills };
+  return { seed, height, forests, forestAt, hills, h0 };
 }
