@@ -1,0 +1,19 @@
+{
+  "name": "realm-at-war",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node tests/sim.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0",
+    "typescript": "^7.1.2"
+  },
+  "type": "module"
+}

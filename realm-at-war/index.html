@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Realm at War</title>
+<meta name="claude:search" content="A medieval real-time tactics battle in 3D for phones and desktop, set around the year 1100. You deploy an English army of knights, spearmen, men-at-arms and archers, drag lines on the ground to form them up, then order charges and volleys against a Scottish host controlled by the computer. Hundreds of low-poly soldiers fight with morale, routing, flanking and braced spears, in the style of grand-strategy war games.">
+<meta name="theme-color" content="#16110b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700;800&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{--panel:rgba(22,17,11,.86);--line:#7d6239;--gold:#e7b54b;--ink:#f3e7cc;--dim:#b9a98a;--red:#c8432f;--blue:#3d6fc4;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#16110b;color:var(--ink);font:15px/1.4 "Alegreya Sans",system-ui,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#hud>*{pointer-events:auto}
+button{font:600 15px "Alegreya Sans",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:9px;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.on{background:#5b3f14;border-color:var(--gold);color:#fff3cf}
+button:active{transform:translateY(1px)}
+button svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.sc{font-family:"Alegreya SC",serif;letter-spacing:.02em}
+#top{position:absolute;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+#top>*{pointer-events:auto}
+#bal{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;flex:0 1 300px}
+#bal .row{display:flex;justify-content:space-between;font-size:13px;gap:8px;white-space:nowrap}
+#bal .row b{font:700 14px "Alegreya SC",serif;overflow:hidden;text-overflow:ellipsis}
+#bar{height:8px;border-radius:4px;background:var(--blue);overflow:hidden;margin-top:4px}
+#bar i{display:block;height:100%;background:var(--red);width:50%;transition:width .4s}
+#topR{margin-left:auto;display:flex;gap:6px;flex:none}
+#msg{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;text-align:center;max-width:46vw;pointer-events:none}
+#msg h2{margin:0;font:800 19px/1.1 "Alegreya SC",serif;color:var(--gold)}
+#msg p{margin:2px 0 0;font-size:13px;color:var(--dim)}
+#toasts{position:absolute;left:50%;top:78px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:min(520px,80vw)}
+.toast{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:8px;padding:6px 12px;font-weight:600;animation:tin .25s ease-out;text-align:center}
+.toast.bad{border-left-color:var(--red)}.toast.good{border-left-color:#7bb04a}
+@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+#bottom{position:absolute;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:6px;align-items:flex-end;pointer-events:none}
+#bottom>*{pointer-events:auto}
+#cards{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding:2px;flex:1 1 auto;scroll-snap-type:x proximity}
+#cards::-webkit-scrollbar{display:none}
+.card{flex:none;width:58px;height:82px;border-radius:8px;border:2px solid #3a2c1a;background:#2a2014;position:relative;overflow:hidden;cursor:pointer;scroll-snap-align:start;touch-action:manipulation}
+.card canvas{position:absolute;left:0;top:0;width:100%;height:56px}
+.card .n{position:absolute;left:0;right:0;bottom:12px;text-align:center;font:700 13px "Alegreya Sans",sans-serif;text-shadow:0 1px 2px #000}
+.card .hp,.card .mo{position:absolute;left:4px;right:4px;height:4px;border-radius:2px;background:#0008;overflow:hidden}
+.card .hp{bottom:7px}.card .mo{bottom:2px}
+.card .hp i,.card .mo i{display:block;height:100%;background:#d9d0bd}
+.card .mo i{background:#7bb04a}
+.card.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 10px #e7b54b88}
+.card.fight{animation:pulse 1s infinite}
+@keyframes pulse{50%{border-color:var(--red)}}
+.card.sel.fight{animation:none}
+.card.rout{filter:grayscale(.8) brightness(.8)}
+.card.dead{opacity:.35}
+.card .st{position:absolute;top:2px;right:3px;font:700 11px sans-serif;color:#fff;text-shadow:0 1px 2px #000}
+#actions{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:calc(max(8px,env(safe-area-inset-bottom)) + 92px);display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+#actions button{min-width:96px;text-align:left;display:flex;gap:8px;align-items:center}
+#actions button svg{margin:0}
+#begin{background:#7a2416;border-color:var(--gold);font:800 17px "Alegreya SC",serif;padding:0 18px;min-height:52px}
+.modal{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,7,4,.55);padding:16px}
+.modal[hidden]{display:none}
+.box{background:#1d160d;border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:min(560px,100%);max-height:100%;overflow:auto;box-shadow:0 10px 40px #000a}
+.box h1{margin:0 0 4px;font:800 clamp(30px,6vw,46px)/1.05 "Alegreya SC",serif;color:var(--gold)}
+.box h3{margin:0 0 10px;font:500 17px "Alegreya SC",serif;color:var(--dim)}
+.box ul{margin:10px 0 14px;padding-left:18px}.box li{margin:4px 0}
+.box .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.box .btns button{flex:1 1 140px;font:700 17px "Alegreya SC",serif}
+.box .btns .main{background:#7a2416;border-color:var(--gold)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{background:#2a2014;border-radius:8px;padding:8px;text-align:center}
+.stats b{display:block;font:800 24px "Alegreya SC",serif;color:var(--ink)}
+.stats span{font-size:13px;color:var(--dim)}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:#16110b;font:700 20px "Alegreya SC",serif;color:var(--gold)}
+#tip{position:absolute;left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 92px);transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 12px;font-size:13px;color:var(--dim);pointer-events:none;white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+@media (max-height:430px){.card{width:52px;height:72px}.card canvas{height:48px}#actions{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 80px)}#actions button{min-height:40px;min-width:88px;font-size:14px}#tip{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 80px)}#toasts{top:64px}}
+@media (max-width:640px) and (orientation:portrait){#msg{top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);max-width:90vw}#topR button{min-width:40px;padding:0 8px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud">
+  <div id="top">
+    <div id="bal">
+      <div class="row"><b id="nameA">England</b><span id="clock">0:00</span><b id="nameB">Scotland</b></div>
+      <div id="bar"><i id="barA"></i></div>
+    </div>
+    <div id="topR">
+      <button id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+      <button id="bSpeed" aria-label="Battle speed">1×</button>
+      <button id="bSound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg></button>
+      <button id="bMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+  <div id="msg" hidden></div>
+  <div id="toasts"></div>
+  <div id="tip" hidden></div>
+  <div id="actions" hidden></div>
+  <div id="bottom">
+    <button id="bAll" class="sc">All</button>
+    <div id="cards"></div>
+    <button id="begin" hidden>Begin battle</button>
+  </div>
+  <div id="title" class="modal">
+    <div class="box">
+      <h1>Realm at War</h1>
+      <h3>Battle on the Border, in the year 1100</h3>
+      <p>King Henry's knights and levies meet a Scottish host on the Northumbrian moors. Break their spirit and the field is yours.</p>
+      <ul>
+        <li><b>Select:</b> tap a soldier, a banner or a card. Tap more cards to add units.</li>
+        <li><b>Form a line:</b> with units selected, drag along the ground. Melee forms in front, archers behind, horse on the flanks.</li>
+        <li><b>Orders:</b> tap the ground to march, tap an enemy to attack. Turn on Run for speed.</li>
+        <li><b>Camera:</b> drag the ground with nothing selected, or use two fingers to pan, pinch to zoom and twist to turn.</li>
+        <li><b>Win by morale:</b> charge into flanks and rear, brace spears against horse, and keep your lord alive.</li>
+      </ul>
+      <div class="btns"><button id="bResume" hidden>Resume battle</button><button id="bFight" class="main">To battle</button></div>
+    </div>
+  </div>
+  <div id="result" class="modal" hidden><div class="box" id="resBox"></div></div>
+  <div id="menu" class="modal" hidden>
+    <div class="box">
+      <h1>Paused</h1>
+      <div class="btns"><button id="mBack" class="main">Back to battle</button><button id="mNew">New battle</button><button id="mHelp">How to play</button></div>
+    </div>
+  </div>
+  <div id="loading">Raising the banners…</div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
